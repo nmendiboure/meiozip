@@ -1,0 +1,90 @@
+"""The `meiozip` command: `run` simulates one cell, `batch` many cells.
+
+Each command is two functions: `run(args)` does the work, `add_run(commands)`
+declares its options.
+"""
+
+import argparse
+import os
+import sys
+from pathlib import Path
+
+from meiozip.config import read_config
+from meiozip.files import cell_path
+from meiozip.simulate import simulate, simulate_many
+
+
+def default_folder(config_path):
+    return Path("data", config_path.stem)
+
+
+def add_config(cmd):
+    cmd.add_argument("-c", "--config", type=Path, required=True,
+                     metavar="YAML", help="YAML file, see configs/")
+
+
+def add_output(cmd, default):
+    cmd.add_argument("-o", "--output", type=Path, metavar="PATH",
+                     help=f"default: {default}")
+
+
+def run(args):
+    config = read_config(args.config)
+    output = args.output or cell_path(default_folder(args.config), args.seed)
+    simulate(config, args.seed, output)
+    print(f"Saved in {output}")
+
+
+def add_run(commands):
+    cmd = commands.add_parser("run", help="simulate one cell")
+    add_config(cmd)
+    cmd.add_argument("-s", "--seed", type=int, default=1,
+                     help="cell number: another seed, another cell "
+                     "(default: %(default)s)")
+    add_output(cmd, "data/<config>/cell_<seed>.h5")
+    cmd.set_defaults(function=run)
+
+
+def batch(args):
+    config = read_config(args.config)
+    folder = args.output or default_folder(args.config)
+    try:
+        failed = simulate_many(config, args.cells, folder, args.workers)
+    except KeyboardInterrupt:
+        sys.exit("\nStopped. Run the same command again to continue.")
+    except ValueError as error:
+        sys.exit(str(error))
+    if failed:
+        sys.exit(f"Failed cells: {failed}")
+    print(f"Saved in {folder}")
+
+
+def add_batch(commands):
+    cmd = commands.add_parser("batch", help="simulate many cells")
+    add_config(cmd)
+    cmd.add_argument("-n", "--cells", type=int, required=True,
+                     help="how many (seeds 1, 2, 3...)")
+    add_output(cmd, "data/<config>/")
+    cmd.add_argument(
+        "-w", "--workers", type=int, default=os.process_cpu_count(),
+        metavar="N",
+        help="cells at the same time, one per process. 1 = everything in "
+        "this process (for a debugger). Default: %(default)s, all the "
+        "logical cores")
+    cmd.set_defaults(function=batch)
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(
+        prog="meiozip",
+        description="Brownian dynamics of yeast homologs zipped by the "
+        "synaptonemal complex")
+    commands = parser.add_subparsers(required=True)
+    for add_command in (add_run, add_batch):
+        add_command(commands)
+    args = parser.parse_args(argv)
+    try:
+        args.function(args)
+    except ValueError as error:
+        # A wrong config: a short message, not a traceback
+        sys.exit(f"Error: {error}")
