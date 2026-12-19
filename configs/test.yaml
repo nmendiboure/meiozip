@@ -1,14 +1,14 @@
-# Quick check of the installation: 1 pair of 20 beads, ~1 s to run.
+# Quick check of the installation: 1 pair, a few seconds to run.
 # Every value not written here takes its default.
 
 chromosomes:
-  beads: [20]
+  beads: [20]               # beads per homolog, per pair
 
 sc:
-  kon1: 1.0
-  kon2: 10.0
+  kon1: 1.0                 # pioneer link rate (1/s)
+  kon2: 10.0                # zippering rate (1/s)
 
 run:
-  warmup: 1.0
-  duration: 2.0
-  frames: 200
+  warmup: 1.0               # warmup, SC off (s)
+  duration: 2.0             # run, SC on (s)
+  frames: 200               # frames saved during the run
