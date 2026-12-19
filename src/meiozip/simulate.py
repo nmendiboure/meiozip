@@ -1,9 +1,11 @@
 """Simulate cells, from the config to the result files.
 
 One seed = one cell = one HDF5 file. A run has two parts:
-- warmup (run.warmup): the chromosomes move, the SC stays off, nothing saved
-- run (run.duration): the SC is on, `frames` frames are saved; time 0 is
-  the end of the warmup
+- warmup (run.warmup): the chromosomes relax, the SC stays off. In a
+  bouquet start, the attached telomeres are held still, with no RTM.
+  Saved apart (warmup/ in the HDF5), at the same pace as the run.
+- run (run.duration): everything is let go, the SC is on, `frames`
+  frames are saved; time 0 is the end of the warmup
 """
 
 import os
@@ -16,6 +18,7 @@ from meiozip.chains import make_chains
 from meiozip.engine import Engine
 from meiozip.files import (
     append_events, cell_path, create_h5, export_gsd, read_config, write_frame,
+    write_warmup_frame,
 )
 from meiozip.mesh import make_sphere
 from meiozip.start import make_start
@@ -38,20 +41,26 @@ def simulate(config, seed, output, verbose=True):
 
     dt_s = make_units(config).seconds(config["physics"]["dt"])
     run = config["run"]
-    warmup_steps = round(run["warmup"] / dt_s)
     n_frames = run["frames"]
     steps_per_frame = max(1, round(run["duration"] / dt_s / n_frames))
+    n_warmup_frames = round(run["warmup"] / dt_s / steps_per_frame)
+    hold = config["start"]["shape"] == "bouquet"
     if verbose:
         print(f"Cell {seed}: {len(x)} beads, {chains.sc_dsb.sum()} DSBs, "
-              f"{warmup_steps + n_frames * steps_per_frame} steps")
+              f"{(n_warmup_frames + n_frames) * steps_per_frame} steps")
 
     # Write under a temporary name: a file with its final name is complete
     output.parent.mkdir(parents=True, exist_ok=True)
     unfinished = output.with_suffix(".part")
-    with create_h5(unfinished, config, seed, chains, tethered) as file:
+    with create_h5(unfinished, config, seed, chains, tethered,
+                   n_warmup_frames) as file:
         start = time.perf_counter()
-        engine.advance(warmup_steps, sc_on=False)
-        engine.step = 0  # time 0 = the SC is switched on
+        for frame in range(n_warmup_frames):
+            engine.advance(steps_per_frame, sc_on=False, hold=hold)
+            write_warmup_frame(file, frame, (frame + 1 - n_warmup_frames)
+                               * steps_per_frame * dt_s, engine.positions_nm)
+        engine.step = 0  # time 0 = all let go, the SC is switched on
+        start = time.perf_counter()
         for frame in range(n_frames):
             events, tension = engine.advance(steps_per_frame)
             write_frame(file, frame, engine.time_s, engine.positions_nm,

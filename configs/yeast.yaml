@@ -57,7 +57,7 @@ interference:
   x: 1.0
 
 run:
-  warmup: 10.0
+  warmup: 30.0              # s: the bouquet relaxes, see README
   duration: 100.0
   frames: 1000
 

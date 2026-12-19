@@ -66,3 +66,21 @@ def test_settings_are_never_mixed(config, tmp_path):
 def test_failed_cells_are_returned(config, tmp_path):
     config["physics"]["dt"] = 1e-2   # tau: refused by the engine
     assert simulate_many(config, 2, tmp_path, workers=1) == [1, 2]
+
+
+def test_warmup_is_saved_and_shown_first(config, tmp_path):
+    import gsd.hoomd
+    config["run"]["warmup"] = 0.03   # 3 frames of 0.01 s
+    path = tmp_path / "cell.h5"
+    simulate(config, 1, path, verbose=False)
+    with h5py.File(path) as file:
+        np.testing.assert_allclose(file["warmup/time_s"][:],
+                                   [-0.02, -0.01, 0.0])
+        warmup = file["warmup/positions"][:]
+        # Bouquet: the attached telomeres are held still
+        tethered = file["tethered"][:]
+        np.testing.assert_allclose(warmup[0, tethered], warmup[-1, tethered],
+                                   atol=1e-3)
+        assert not np.allclose(warmup[0], warmup[-1])
+    with gsd.hoomd.open(path.with_suffix(".gsd")) as frames:
+        assert len(frames) == 3 + 2

@@ -47,6 +47,7 @@ class Model(NamedTuple):
     angles: np.ndarray
     tethered: np.ndarray    # telomeres held on the envelope
     mobility: np.ndarray    # D of each bead / D, see brownian_move
+    held: np.ndarray        # the same, 0 for attached telomeres: held still
     sc_pairs: np.ndarray
     sc_dsb: np.ndarray
     left: np.ndarray        # SC pair on the left, -1 if none
@@ -124,9 +125,11 @@ def stay_on_envelope(x, tethered, radius):
 
 @njit(cache=True)
 def run_block(model, state, force_params, zipper_params, motion, sc_on,
-              check, first_step, n_steps):
+              hold, check, first_step, n_steps):
     """Up to n_steps steps. Stops early if the event buffer is nearly full.
 
+    hold: attached telomeres do not move and get no RTM kick (the
+    bouquet held during the warmup).
     check: count the axis bonds passing through each other at each step
     (crossings.py), slower; for tests.
 
@@ -140,8 +143,10 @@ def run_block(model, state, force_params, zipper_params, motion, sc_on,
             return n, n_events
         compute_forces(s.x, m.bonds, m.angles, m.sc_pairs, s.closed,
                        force_params, s.neighbours, s.f, s.tension)
-        add_rtm(s.x, m.tethered, s.kick_dir, s.kick_left, motion.rtm_rate,
-                motion.rtm_force, motion.rtm_steps, motion.dt, s.f)
+        if not hold:
+            add_rtm(s.x, m.tethered, s.kick_dir, s.kick_left,
+                    motion.rtm_rate, motion.rtm_force, motion.rtm_steps,
+                    motion.dt, s.f)
         s.tension_sum[:] += s.tension
         if sc_on:
             if zipper_params.interference:
@@ -153,7 +158,8 @@ def run_block(model, state, force_params, zipper_params, motion, sc_on,
                 zipper_params, motion.dt, first_step + n, s.events[n_events:])
         if check:
             s.x_before[:] = s.x
-        brownian_move(s.x, s.f, motion.dt, motion.noise, m.mobility)
+        brownian_move(s.x, s.f, motion.dt, motion.noise,
+                      m.held if hold else m.mobility)
         stay_on_envelope(s.x, m.tethered, motion.tether_radius)
         if check:
             kept = s.crossings[0]
@@ -235,12 +241,15 @@ class Engine:
         n_beads, n_pairs = len(x_nm), len(chains.sc_pairs)
         mobility = np.ones(n_beads)
         mobility[tethered] = config["telomeres"]["mobility"]
+        held = mobility.copy()
+        held[tethered] = 0.0
 
         self.model = Model(
             bonds=chains.bonds.astype(np.int64),
             angles=chains.angles.astype(np.int64),
             tethered=tethered.astype(np.int64),
             mobility=mobility,
+            held=held,
             sc_pairs=chains.sc_pairs.astype(np.int64),
             sc_dsb=chains.sc_dsb,
             left=left,
@@ -284,8 +293,8 @@ class Engine:
     def positions_nm(self):
         return self.units.nm(self.state.x)
 
-    def advance(self, n_steps, sc_on=True):
-        """Run n_steps steps.
+    def advance(self, n_steps, sc_on=True, hold=False):
+        """Run n_steps steps. hold: attached telomeres held still, no RTM.
 
         Returns the events (step, SC pair, code) and the mean tension of
         each axis bond over these steps, pN.
@@ -296,7 +305,7 @@ class Engine:
         while left > 0:
             done, n_events = run_block(
                 self.model, self.state, self.force_params,
-                self.zipper_params, self.motion, sc_on,
+                self.zipper_params, self.motion, sc_on, hold,
                 self.check_crossings, self.step, left)
             events.append(self.state.events[:n_events].copy())
             self.step += done

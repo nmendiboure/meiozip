@@ -141,3 +141,15 @@ def test_too_large_dt():
     config["physics"]["dt"] = 1e-3   # tau
     with pytest.raises(ValueError, match="physics.dt too large"):
         make_engine(config)
+
+
+def test_held_telomeres_do_not_move():
+    engine = make_engine(copy.deepcopy(DEFAULTS))
+    tethered = engine.model.tethered
+    before = engine.state.x[tethered].copy()
+    engine.advance(2000, sc_on=False, hold=True)
+    # Only rounding errors of the put-back on the sphere
+    np.testing.assert_allclose(engine.state.x[tethered], before, atol=1e-12)
+    assert np.all(engine.state.kick_left == 0)   # no RTM kick
+    engine.advance(2000, sc_on=False)
+    assert not np.array_equal(engine.state.x[tethered], before)

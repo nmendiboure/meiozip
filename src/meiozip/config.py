@@ -66,7 +66,7 @@ DEFAULTS = {
         "x": 1.0,          # nm
     },
     "run": {
-        "warmup": 10.0,    # s
+        "warmup": 30.0,    # s
         "duration": 100.0, # s
         "frames": 1000,
     },
@@ -116,6 +116,13 @@ def check(config):
     if chromosomes["circular"] and config["start"]["shape"] != "circular":
         raise ValueError("circular chromosomes start as rings: "
                          "set start.shape to circular")
+    # Attached telomeres are held on the envelope from the first step:
+    # only the bouquet starts them there
+    if (config["telomeres"]["attached"] != "none"
+            and config["start"]["shape"] != "bouquet"):
+        raise ValueError("attached telomeres start on the envelope: set "
+                         "start.shape to bouquet or telomeres.attached "
+                         "to none")
 
     for pair, bead in config["dsb"]["beads"]:
         if not 0 <= pair < len(chromosomes["beads"]):
