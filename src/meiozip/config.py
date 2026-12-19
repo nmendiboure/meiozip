@@ -1,40 +1,42 @@
 """Read the YAML config: every value not given takes its default.
 
 The names are short; the README has a table of what each one means,
-its unit and where its value comes from. Units: nm, s, pN.
+its unit and where its value comes from. The polymer (axis, physics.dt)
+is in reduced units, the rest in nm, s and pN: see units.py.
 The seed is not here: it is given to `meiozip run`, one seed = one cell.
 """
 
 import copy
+from math import sqrt
 
 import yaml
 
 DEFAULTS = {
-    "physics": {
+    "units": {
+        "b": 100,          # nm, one bead = sigma
         "kT": 4.1,         # pN nm
-        "D": 2.5e4,        # nm^2/s
-        "dt": 4.0e-4,      # s
+        "D": 2.5e4,        # nm^2/s, of a free bead; tau = b^2 / D
+    },
+    "physics": {
+        "dt": 1.25e-4,     # tau
     },
     "nucleus": {
         "R": 1000,         # nm
-        "k_wall": 0.1,     # pN/nm
     },
     "chromosomes": {
         "beads": [20],     # beads per homolog, one number per pair
-        "b": 100,          # nm
         "circular": False,
     },
     "start": {
         "shape": "bouquet",
     },
     "axis": {
-        "k": 0.04,         # pN/nm
+        "k": 30.0,         # kT / sigma^2, FENE
+        "R0": 1.3,         # sigma, FENE
         "kappa": 2.0,      # kT
-        "k_rep": 0.1,      # pN/nm
     },
     "telomeres": {
         "attached": "both",
-        "k": 0.1,          # pN/nm
         "mobility": 0.035,
         "rtm": {
             "rate": 0.5,   # 1/s
@@ -131,9 +133,17 @@ def check(config):
     if not 0 < config["telomeres"]["mobility"] <= 1:
         raise ValueError("telomeres.mobility must be > 0 and <= 1")
 
-    for name in ("kT", "D", "dt"):
-        if config["physics"][name] <= 0:
-            raise ValueError(f"physics.{name} must be > 0")
+    for name in ("b", "kT", "D"):
+        if config["units"][name] <= 0:
+            raise ValueError(f"units.{name} must be > 0")
+    if config["physics"]["dt"] <= 0:
+        raise ValueError("physics.dt must be > 0")
+
+    # Hard beads of size 1 can only let two bonds cross if the bonds
+    # reach sqrt(2): R0 must stay below. Above 1, the bond can rest.
+    if not 1 < config["axis"]["R0"] < sqrt(2):
+        raise ValueError("axis.R0 must be > 1 and < sqrt(2) = 1.41, "
+                         "or chains could cross")
 
 
 def read_config(path):

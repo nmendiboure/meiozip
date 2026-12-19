@@ -22,14 +22,14 @@ chromosomes:
 telomeres:
   rtm:
     F: 0.05
-physics:
+units:
   D: 2e5
 """))
     assert config["chromosomes"]["beads"] == [30, 40]
-    assert config["chromosomes"]["b"] == 100     # still the default
+    assert config["units"]["b"] == 100           # still the default
     assert config["telomeres"]["rtm"]["F"] == 0.05
     assert config["telomeres"]["rtm"]["rate"] == 0.5
-    assert config["physics"]["D"] == 2e5
+    assert config["units"]["D"] == 2e5
 
 
 @pytest.mark.parametrize("text, message", [
@@ -40,6 +40,8 @@ physics:
     ("dsb:\n  beads: [[0, 20]]", "pair 0 has no bead 20"),
     ("sc:\n  d2: 300", "d2 must not be larger"),
     ("physics:\n  dt: 0", "dt must be > 0"),
+    ("units:\n  b: -1", "units.b must be > 0"),
+    ("axis:\n  R0: 1.5", "chains could cross"),
     ("telomeres:\n  mobility: 0", "mobility must be > 0 and <= 1"),
 ])
 def test_wrong_values(tmp_path, text, message):
