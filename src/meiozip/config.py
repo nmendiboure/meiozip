@@ -24,7 +24,7 @@ DEFAULTS = {
         "circular": False,               # rings: no telomeres
     },
     "start": {
-        "shape": "straight",             # straight | circular | bouquet
+        "shape": "bouquet",              # straight | circular | bouquet
     },
     "axis": {
         "spring_pN_nm": 0.04,            # bond between 2 neighbour beads
@@ -109,6 +109,9 @@ def check(config):
     if chromosomes["circular"] and config["telomeres"]["attached"] != "none":
         raise ValueError("circular chromosomes have no telomeres: "
                          "set telomeres.attached to none")
+    if chromosomes["circular"] and config["start"]["shape"] != "circular":
+        raise ValueError("circular chromosomes start as rings: "
+                         "set start.shape to circular")
 
     for pair, bead in config["dsb"]["beads"]:
         if not 0 <= pair < len(chromosomes["beads"]):
