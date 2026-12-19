@@ -98,7 +98,7 @@ def measure_msd(file, lags):
     """
     x = file["positions"][:]
     inner = np.flatnonzero(file["bead_type"][:] == AXIS)
-    telomeres = np.flatnonzero(file["tethered"][:])
+    telomeres = file["tethered"][:]   # bead numbers already
     msd = {"inner": [], "telomeres": []}
     for lag in lags:
         step2 = ((x[lag:] - x[:-lag]) ** 2).sum(axis=2)

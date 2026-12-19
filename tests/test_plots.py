@@ -5,7 +5,8 @@ import numpy as np
 import pytest
 
 from meiozip.cli import main
-from meiozip.plots import link_distance_of_bonds, plot_folder
+from meiozip.chains import AXIS, TELOMERE
+from meiozip.plots import link_distance_of_bonds, measure_msd, plot_folder
 
 CONFIG = """
 chromosomes:
@@ -67,3 +68,14 @@ def test_link_distance(folder):
                 assert on_p.min() == 0.5
             else:
                 assert np.isinf(on_p).all()
+
+
+def test_msd_of_telomeres_is_of_the_attached_beads():
+    # 4 beads, 0 and 3 attached; only they move, by 10 nm per frame
+    x = np.zeros((5, 4, 3))
+    x[:, [0, 3], 0] = 10.0 * np.arange(5)[:, None]
+    file = {"positions": x, "tethered": np.array([0, 3]),
+            "bead_type": np.array([TELOMERE, AXIS, AXIS, TELOMERE])}
+    msd = measure_msd(file, [1, 2])
+    np.testing.assert_allclose(msd["telomeres"], [100.0, 400.0])
+    np.testing.assert_allclose(msd["inner"], [0.0, 0.0])
