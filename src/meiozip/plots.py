@@ -21,6 +21,7 @@ import numpy as np
 import yaml
 
 from meiozip.chains import AXIS
+from meiozip.forces import fene, wca
 
 PAIRED_NM = 200   # two homologous loci closer than this look paired
                   # (one spot in Lee et al., 2012, PLoS Genet)
@@ -366,20 +367,19 @@ def plot_polymer(files):
     lengths = np.concatenate(lengths)
     angles = np.concatenate(angles)
     config = config_of(files[0])
-    kT = config["physics"]["kT"]
+    bead_nm = config["units"]["b"]
 
     fig, (left, right) = plt.subplots(1, 2, figsize=(WIDTH + 0.6, 2.1))
     fig.subplots_adjust(wspace=0.35)
 
-    # Bond: P(l) ~ l^2 exp(-E(l) / kT)
-    # E = k/2 (l - rest)^2, plus the repulsion k_r/2 (rest - l)^2 if l < rest
-    k = config["axis"]["k"]
-    k_r = config["axis"]["k_rep"]
-    rest = config["chromosomes"]["b"]
-    l = np.linspace(lengths.min(), lengths.max(), 300)
-    energy = k / 2 * (l - rest) ** 2 + np.where(
-        l < rest, k_r / 2 * (rest - l) ** 2, 0)
-    expected = l ** 2 * np.exp(-energy / kT)
+    # Bond: P(l) ~ l^2 exp(-E(l) / kT), E = FENE + WCA (see forces.py)
+    # (l: bond length, sigma; E in kT)
+    k, r0 = config["axis"]["k"], config["axis"]["R0"]
+    l = np.linspace(max(lengths.min() / bead_nm, 0.8),
+                    min(lengths.max() / bead_nm, 0.999 * r0), 300)
+    energy = np.array([fene(d, k, r0)[0] + wca(d)[0] for d in l])
+    expected = l ** 2 * np.exp(-(energy - energy.min()))
+    l = l * bead_nm
     expected /= np.trapezoid(expected, l)
     left.hist(lengths, bins=60, density=True, color=BLUE, alpha=0.75, lw=0)
     left.plot(l, expected, color=INK, lw=0.9, ls=(0, (3, 2)))
@@ -388,10 +388,11 @@ def plot_polymer(files):
     left.set_yticks([])
 
     # Bending: P(theta) ~ sin(theta) exp(-kappa (1 - cos theta) / kT)
-    kappa = config["axis"]["kappa"] * kT
+    # (kappa in kT)
+    kappa = config["axis"]["kappa"]
     theta = np.linspace(0, 180, 300)
     rad = np.radians(theta)
-    expected = np.sin(rad) * np.exp(-kappa * (1 - np.cos(rad)) / kT)
+    expected = np.sin(rad) * np.exp(-kappa * (1 - np.cos(rad)))
     expected /= np.trapezoid(expected, theta)
     right.hist(angles, bins=np.arange(0, 181, 5), density=True, color=GOLD,
                alpha=0.85, lw=0)

@@ -19,6 +19,7 @@ import numpy as np
 import yaml
 
 from meiozip.chains import TYPE_NAMES
+from meiozip.units import make_units
 from meiozip.zipper import EVENT_NAMES
 
 
@@ -57,18 +58,18 @@ def create_h5(path, config, seed, chains, tethered):
         "config": yaml.safe_dump(config, sort_keys=False),
         "type_names": TYPE_NAMES,
         "event_names": EVENT_NAMES,
-        "bead_nm": config["chromosomes"]["b"],
+        "bead_nm": config["units"]["b"],
         "radius_nm": config["nucleus"]["R"],
-        "dt_s": config["physics"]["dt"],
+        "dt_s": make_units(config).seconds(config["physics"]["dt"]),
         "circular": chains.circular,
     })
     return file
 
 
-def write_frame(file, frame, time_s, state, tension):
+def write_frame(file, frame, time_s, positions_nm, state, tension):
     """Save frame number `frame`: positions, SC state, mean axis tension."""
     file["time_s"][frame] = time_s
-    file["positions"][frame] = state.x
+    file["positions"][frame] = positions_nm
     file["sc_closed"][frame] = state.closed
     file["sc_permanent"][frame] = state.permanent
     file["tension"][frame] = tension

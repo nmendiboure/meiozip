@@ -8,6 +8,7 @@ import pytest
 from meiozip.chains import make_chains
 from meiozip.config import DEFAULTS
 from meiozip.engine import Engine, brownian_move, seed_numba
+from meiozip.forces import fene, wca
 from meiozip.start import make_start
 from meiozip.telomeres import attached_telomeres
 
@@ -22,38 +23,49 @@ def make_engine(config, seed=1):
 
 
 def test_free_bead_msd():
-    # MSD = 6 D t for a free bead in 3D
-    n, D, dt, steps = 20_000, 1e5, 1e-4, 100
+    # MSD = 6 D t for a free bead in 3D; D = 1 in reduced units
+    n, dt, steps = 20_000, 1e-4, 100
     x = np.zeros((n, 3))
     f = np.zeros((n, 3))
     seed_numba(1)
     for _ in range(steps):
-        brownian_move(x, f, 0.0, np.sqrt(2 * D * dt), np.ones(n))
+        brownian_move(x, f, dt, np.sqrt(2 * dt), np.ones(n))
     msd = np.mean(np.sum(x ** 2, axis=1))
-    assert msd == pytest.approx(6 * D * dt * steps, rel=0.03)
+    assert msd == pytest.approx(6 * dt * steps, rel=0.03)
 
 
 def test_drift_follows_the_force():
-    # No noise: a bead moves by (D / kT) F dt
-    x = np.zeros((1, 3))
-    brownian_move(x, np.array([[1.0, 0, 0]]), 1e5 / 4.1 * 1e-4, 0.0,
-                  np.ones(1))
-    assert x[0, 0] == pytest.approx(1e5 / 4.1 * 1e-4)
+    # No noise: a bead moves by m F dt (reduced units, D / kT = 1)
+    x = np.zeros((2, 3))
+    brownian_move(x, np.array([[100.0, 0, 0], [100.0, 0, 0]]), 1e-4, 0.0,
+                  np.array([1.0, 0.1]))
+    np.testing.assert_allclose(x[:, 0], [1e-2, 1e-3])
 
 
 def test_mobility_slows_a_bead():
-    # D_i = mobility x D: MSD = 6 mobility D t, drift x mobility
-    n, D, dt, steps, m = 20_000, 1e5, 1e-4, 100, 0.1
+    # D_i = mobility x D: MSD = 6 mobility t
+    n, dt, steps, m = 20_000, 1e-4, 100, 0.1
     x = np.zeros((n, 3))
     seed_numba(2)
     for _ in range(steps):
-        brownian_move(x, np.zeros((n, 3)), 0.0, np.sqrt(2 * D * dt),
+        brownian_move(x, np.zeros((n, 3)), dt, np.sqrt(2 * dt),
                       np.full(n, m))
     msd = np.mean(np.sum(x ** 2, axis=1))
-    assert msd == pytest.approx(6 * m * D * dt * steps, rel=0.03)
+    assert msd == pytest.approx(6 * m * dt * steps, rel=0.03)
+
+
+def test_too_long_step_stops_the_run():
     x = np.zeros((1, 3))
-    brownian_move(x, np.array([[1.0, 0, 0]]), 2.0, 0.0, np.array([m]))
-    assert x[0, 0] == pytest.approx(2.0 * m)
+    with pytest.raises(ValueError, match="MAX_STEP"):
+        brownian_move(x, np.array([[1e4, 0, 0]]), 1e-4, 0.0, np.ones(1))
+
+
+def test_telomeres_stay_on_the_envelope():
+    config = copy.deepcopy(DEFAULTS)
+    engine = make_engine(config)
+    engine.advance(20_000, sc_on=False)   # 1 s, with RTM kicks
+    r = np.linalg.norm(engine.positions_nm[engine.model.tethered], axis=1)
+    np.testing.assert_allclose(r, config["nucleus"]["R"] - 50)
 
 
 def test_only_attached_telomeres_are_slowed():
@@ -65,30 +77,33 @@ def test_only_attached_telomeres_are_slowed():
     assert np.all(engine.model.mobility[slow] == 0.2)
 
 
-def test_bond_fluctuations():
-    # A harmonic bond: <(d - rest)^2> close to kT / k (equipartition). In
-    # 3D, d is a distance: P(d) ~ d^2 exp(-k (d - rest)^2 / 2 kT).
-    # A small dt, since a finite step widens the spread (~10 % at 1e-4 s).
+def test_bond_length_follows_boltzmann():
+    # A free chain: P(d) ~ d^2 exp(-E(d) / kT), E = FENE + WCA. With
+    # dt = physics.dt, the mean is right and the step of the Euler
+    # scheme widens the spread a little: +9 % at dt = 1.25e-4.
     config = copy.deepcopy(DEFAULTS)
-    config["physics"]["dt"] = 1e-5
     config["chromosomes"]["beads"] = [3]
     config["start"]["shape"] = "straight"
     config["nucleus"]["R"] = 5000
-    config["axis"].update(kappa=0.0, k_rep=0.0)
+    config["axis"]["kappa"] = 0.0
     config["telomeres"]["attached"] = "none"
     engine = make_engine(config)
     bonds = engine.model.bonds
-    stretch = []
+    lengths = []
     for _ in range(4000):
         engine.advance(100, sc_on=False)
         x = engine.state.x
-        stretch.append(np.linalg.norm(x[bonds[:, 1]] - x[bonds[:, 0]],
-                                      axis=1) - 100)
-    k, kT = config["axis"]["k"], config["physics"]["kT"]
-    d = np.linspace(1, 300, 3000)
-    p = d ** 2 * np.exp(-k * (d - 100) ** 2 / (2 * kT))
-    expected = np.sum(p * (d - 100) ** 2) / np.sum(p)
-    assert np.mean(np.square(stretch)) == pytest.approx(expected, rel=0.05)
+        lengths.append(np.linalg.norm(x[bonds[:, 1]] - x[bonds[:, 0]],
+                                      axis=1))
+    lengths = np.concatenate(lengths)
+    k, r0 = config["axis"]["k"], config["axis"]["R0"]
+    d = np.linspace(0.8, 0.999 * r0, 5000)
+    energy = np.array([fene(v, k, r0)[0] + wca(v)[0] for v in d])
+    p = d ** 2 * np.exp(-(energy - energy.min()))
+    mean = np.sum(p * d) / np.sum(p)
+    spread = np.sqrt(np.sum(p * (d - mean) ** 2) / np.sum(p))
+    assert lengths.mean() == pytest.approx(mean, rel=0.003)
+    assert spread < lengths.std() < 1.12 * spread
 
 
 def test_same_seed_same_run():
@@ -115,14 +130,14 @@ def test_events_bigger_than_the_buffer(monkeypatch):
     config["sc"].update(kon1=1e3, d1=1e4, d2=1e4, kon2=1e3,
                         koff_end=1e3)
     engine = make_engine(config)
-    events, _ = engine.advance(200)
+    events, _ = engine.advance(2000)
     assert len(events) > 30
-    assert engine.step == 200
+    assert engine.step == 2000
     assert np.all(np.diff(events[:, 0]) >= 0)
 
 
 def test_too_large_dt():
     config = copy.deepcopy(DEFAULTS)
-    config["physics"]["dt"] = 1e-3
+    config["physics"]["dt"] = 1e-3   # tau
     with pytest.raises(ValueError, match="physics.dt too large"):
         make_engine(config)

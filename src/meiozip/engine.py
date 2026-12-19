@@ -1,14 +1,21 @@
 """The engine: overdamped Brownian dynamics, with the SC zipper and RTM.
 
-Overdamped: friction wins over inertia, a bead has no speed of its own.
-At each step it moves by its force plus a random thermal kick:
+Reduced units (units.py): lengths in sigma, energies in kT, times in
+tau = b^2 / D. Overdamped: friction wins over inertia (a bead forgets
+its speed in picoseconds), so a bead has no speed of its own. At each
+step it moves by its force plus a random thermal kick (Ermak et al.,
+1978, J Chem Phys):
 
-    x(t + dt) = x(t) + (D_i / kT) F dt + sqrt(2 D_i dt) xi
+    x(t + dt) = x(t) + m_i F dt + sqrt(2 m_i dt) xi
 
-(x: position, nm; D_i = mobility_i x D: diffusion of bead i, nm^2/s,
-D of a free bead times its mobility, 1 except for attached telomeres;
-kT: thermal energy, pN nm; F: force on the bead, pN; dt: time step, s;
-xi: random number, Gaussian, mean 0, variance 1, one per axis)
+(x: position, sigma; m_i: mobility of bead i, 1 except for attached
+telomeres, slowed by the envelope; F: force on the bead, kT / sigma;
+dt: time step, tau; xi: random number, Gaussian, mean 0, variance 1,
+one per axis). In physical units this is x += (D_i / kT) F dt +
+sqrt(2 D_i dt) xi, with D_i = m_i D.
+
+Attached telomeres are then put back on their sphere, radius R - 1/2:
+they slide along the envelope and never leave it.
 """
 
 from math import sqrt
@@ -17,14 +24,19 @@ from typing import NamedTuple
 import numpy as np
 from numba import njit
 
-from meiozip.forces import compute_forces, make_neighbours, make_params
+from meiozip.forces import (
+    compute_forces, fene, make_neighbours, wca, ForceParams,
+)
 from meiozip.telomeres import add_rtm
+from meiozip.units import make_units
 from meiozip.zipper import (
     make_zipper_params, pair_axis_tension, sc_neighbours, update_zipper,
 )
 
 EVENTS_PER_BLOCK = 10_000   # room for events before Python collects them
-MAX_RELAXATION = 0.5        # see check_time_step
+MAX_RELAXATION = 0.2        # see check_time_step
+MAX_STEP = 0.2              # sigma: a longer step stops the run, see move
+WCA_STIFFNESS = 456.0       # kT / sigma^2, WCA curvature at contact
 
 
 class Model(NamedTuple):
@@ -40,12 +52,12 @@ class Model(NamedTuple):
 
 
 class State(NamedTuple):
-    """What changes at each step."""
-    x: np.ndarray             # (n_beads, 3) positions, nm
-    f: np.ndarray             # (n_beads, 3) forces, pN
-    tension: np.ndarray       # (n_bonds) tension of each axis bond, pN
+    """What changes at each step. Reduced units: sigma, kT / sigma."""
+    x: np.ndarray             # (n_beads, 3) positions
+    f: np.ndarray             # (n_beads, 3) forces
+    tension: np.ndarray       # (n_bonds) tension of each axis bond
     tension_sum: np.ndarray   # summed over the steps, for the mean
-    pair_tension: np.ndarray  # mean axis tension around each SC pair, pN
+    pair_tension: np.ndarray  # mean axis tension around each SC pair
     closed: np.ndarray        # SC pairs: closed or not
     permanent: np.ndarray
     pioneer: np.ndarray
@@ -57,11 +69,12 @@ class State(NamedTuple):
 
 
 class Motion(NamedTuple):
-    dt: float           # s
-    drift: float        # D / kT, nm / (pN s)
-    noise: float        # sqrt(2 D dt), nm
-    rtm_rate: float     # 1/s
-    rtm_force: float    # pN
+    """Reduced units: tau, sigma, kT / sigma."""
+    dt: float             # tau
+    noise: float          # sqrt(2 dt), sigma
+    tether_radius: float  # attached telomeres stay on this sphere, sigma
+    rtm_rate: float       # 1 / tau
+    rtm_force: float      # kT / sigma
     rtm_steps: int
 
 
@@ -72,17 +85,36 @@ def seed_numba(seed):
 
 
 @njit(cache=True)
-def brownian_move(x, f, drift_dt, noise, mobility):
-    """x(t + dt) = x(t) + (D_i / kT) F dt + sqrt(2 D_i dt) xi
+def brownian_move(x, f, dt, noise, mobility):
+    """x(t + dt) = x(t) + m_i F dt + sqrt(2 m_i dt) xi
 
-    drift_dt = D dt / kT and noise = sqrt(2 D dt) are for a free bead;
-    bead i has D_i = mobility[i] x D.
+    noise = sqrt(2 dt) is for a free bead; bead i has mobility m_i.
+    A step longer than MAX_STEP means forces far too large for dt:
+    the run stops rather than go on wrong.
     """
     for i in range(len(x)):
         m = mobility[i]
+        step2 = 0.0
         for axis in range(3):
-            x[i, axis] += (m * drift_dt * f[i, axis]
-                           + sqrt(m) * noise * np.random.normal())
+            step = m * dt * f[i, axis] + sqrt(m) * noise * np.random.normal()
+            x[i, axis] += step
+            step2 += step * step
+        if step2 > MAX_STEP * MAX_STEP:
+            raise ValueError("a bead jumped more than MAX_STEP in one step: "
+                             "the time step is too large")
+
+
+@njit(cache=True)
+def stay_on_envelope(x, tethered, radius):
+    """Put each attached telomere back on the sphere of this radius.
+
+    The bead moves along its radius only: its slide along the envelope
+    is kept (a manifold constraint, as RATTLE in HOOMD-blue).
+    """
+    for i in tethered:
+        r = sqrt(x[i, 0] ** 2 + x[i, 1] ** 2 + x[i, 2] ** 2)
+        for axis in range(3):
+            x[i, axis] *= radius / r
 
 
 @njit(cache=True)
@@ -98,8 +130,8 @@ def run_block(model, state, force_params, zipper_params, motion, sc_on,
     for n in range(n_steps):
         if n_events > room:
             return n, n_events
-        compute_forces(s.x, m.bonds, m.angles, m.tethered, m.sc_pairs,
-                       s.closed, force_params, s.neighbours, s.f, s.tension)
+        compute_forces(s.x, m.bonds, m.angles, m.sc_pairs, s.closed,
+                       force_params, s.neighbours, s.f, s.tension)
         add_rtm(s.x, m.tethered, s.kick_dir, s.kick_left, motion.rtm_rate,
                 motion.rtm_force, motion.rtm_steps, motion.dt, s.f)
         s.tension_sum[:] += s.tension
@@ -111,44 +143,78 @@ def run_block(model, state, force_params, zipper_params, motion, sc_on,
                 s.x, m.sc_pairs, m.sc_dsb, m.left, m.right, s.pair_tension,
                 s.closed, s.permanent, s.pioneer, s.closed_steps,
                 zipper_params, motion.dt, first_step + n, s.events[n_events:])
-        brownian_move(s.x, s.f, motion.drift * motion.dt, motion.noise,
-                      m.mobility)
+        brownian_move(s.x, s.f, motion.dt, motion.noise, m.mobility)
+        stay_on_envelope(s.x, m.tethered, motion.tether_radius)
     return n_steps, n_events
 
 
-def check_time_step(config):
+def bond_stiffness(k, r0):
+    """Stiffness of an axis bond (FENE + WCA) at its rest length, kT / sigma^2.
+
+    The rest length is where the FENE pull equals the WCA push (bisection);
+    the stiffness is the slope of the tension there.
+    """
+    def tension(d):
+        return fene(d, k, r0)[1] - wca(d)[1]
+
+    short, long = 0.8, 1.0
+    for _ in range(60):
+        middle = (short + long) / 2
+        if tension(middle) < 0:
+            short = middle
+        else:
+            long = middle
+    h = 1e-6
+    return (tension(short + h) - tension(short - h)) / (2 * h)
+
+
+def make_force_params(config, units):
+    axis, sc = config["axis"], config["sc"]
+    return ForceParams(
+        fene_k=float(axis["k"]),
+        fene_r0=float(axis["R0"]),
+        bending=float(axis["kappa"]),
+        wall_radius=units.length(config["nucleus"]["R"]),
+        sc_k=units.stiffness(sc["k"]),
+        sc_rest=units.length(sc["l0"]),
+    )
+
+
+def check_time_step(config, params):
     """Refuse a dt too large for the stiffest spring.
 
-    A spring k relaxes by a share D k dt / kT of its stretch per step.
-    Near 1, beads jump past the rest length; above 2 the run blows up.
+    A spring k relaxes by a share k dt of its stretch per step (reduced
+    units). Near 1, beads jump past the rest length; above 2 the run
+    blows up. Below MAX_RELAXATION the motion is followed closely.
     """
-    physics = config["physics"]
+    dt = config["physics"]["dt"]
     springs = {
-        "axis.k": config["axis"]["k"],
-        "axis.k_rep": config["axis"]["k_rep"],
-        "nucleus.k_wall": config["nucleus"]["k_wall"],
-        "telomeres.k": config["telomeres"]["k"],
-        "sc.k": config["sc"]["k"],
+        "axis bond (FENE + WCA)": bond_stiffness(params.fene_k,
+                                                 params.fene_r0),
+        "WCA at contact": WCA_STIFFNESS,
+        "sc.k": params.sc_k,
     }
     for name, k in springs.items():
-        share = (physics["D"] * k * physics["dt"]
-                 / physics["kT"])
-        if share > MAX_RELAXATION:
-            raise ValueError(f"physics.dt too large for {name}: D k dt / kT = "
-                             f"{share:.2f} > {MAX_RELAXATION}")
+        if k * dt > MAX_RELAXATION:
+            raise ValueError(f"physics.dt too large for the {name}: "
+                             f"k dt = {k * dt:.2f} > {MAX_RELAXATION}")
 
 
 class Engine:
-    """Moves the beads of one cell, step after step."""
+    """Moves the beads of one cell, step after step.
 
-    def __init__(self, config, chains, x, tethered, seed):
-        check_time_step(config)
+    Inside, reduced units; what comes out is in nm, s and pN.
+    """
+
+    def __init__(self, config, chains, x_nm, tethered, seed):
+        self.units = units = make_units(config)
+        self.force_params = make_force_params(config, units)
+        check_time_step(config, self.force_params)
         seed_numba(seed)
-        physics = config["physics"]
         rtm = config["telomeres"]["rtm"]
-        dt = physics["dt"]
+        dt = float(config["physics"]["dt"])
         left, right = sc_neighbours(chains)
-        n_beads, n_pairs = len(x), len(chains.sc_pairs)
+        n_beads, n_pairs = len(x_nm), len(chains.sc_pairs)
         mobility = np.ones(n_beads)
         mobility[tethered] = config["telomeres"]["mobility"]
 
@@ -163,7 +229,7 @@ class Engine:
             right=right,
         )
         self.state = State(
-            x=np.array(x, float),
+            x=units.length(np.array(x_nm, float)),
             f=np.zeros((n_beads, 3)),
             tension=np.zeros(len(chains.bonds)),
             tension_sum=np.zeros(len(chains.bonds)),
@@ -174,24 +240,27 @@ class Engine:
             closed_steps=np.zeros(n_pairs, np.int64),
             kick_dir=np.zeros((len(tethered), 3)),
             kick_left=np.zeros(len(tethered), np.int64),
-            neighbours=make_neighbours(n_beads),
+            neighbours=make_neighbours(self.model.bonds, n_beads),
             events=np.zeros((EVENTS_PER_BLOCK, 3), np.int64),
         )
         self.motion = Motion(
-            dt=float(dt),
-            drift=physics["D"] / physics["kT"],
-            noise=sqrt(2 * physics["D"] * dt),
-            rtm_rate=float(rtm["rate"]),
-            rtm_force=float(rtm["F"]),
-            rtm_steps=max(1, round(rtm["tau"] / dt)),
+            dt=dt,
+            noise=sqrt(2 * dt),
+            tether_radius=self.force_params.wall_radius - 0.5,
+            rtm_rate=units.rate(rtm["rate"]),
+            rtm_force=units.force(rtm["F"]),
+            rtm_steps=max(1, round(units.time(rtm["tau"]) / dt)),
         )
-        self.force_params = make_params(config)
-        self.zipper_params = make_zipper_params(config)
+        self.zipper_params = make_zipper_params(config, units)
         self.step = 0
 
     @property
     def time_s(self):
-        return self.step * self.motion.dt
+        return self.units.seconds(self.step * self.motion.dt)
+
+    @property
+    def positions_nm(self):
+        return self.units.nm(self.state.x)
 
     def advance(self, n_steps, sc_on=True):
         """Run n_steps steps.
@@ -210,4 +279,4 @@ class Engine:
             self.step += done
             left -= done
         mean_tension = self.state.tension_sum / max(n_steps, 1)
-        return np.concatenate(events), mean_tension
+        return np.concatenate(events), self.units.pN(mean_tension)

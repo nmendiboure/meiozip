@@ -39,8 +39,9 @@ def add_rtm(x, tethered, kick_dir, kick_left, rate, force, kick_steps, dt,
     kick_steps: steps of a kick (duration / dt, counted in steps so that
     rounding errors cannot make it one step longer)
     A kick starts with p = 1 - exp(-rate dt)
-    (rate: kicks per second; p does not depend on dt for small dt,
-    the mean waiting time is 1 / rate)
+    (rate: kicks per unit time; p does not depend on dt for small dt,
+    the mean waiting time is 1 / rate). Reduced units, as in the
+    engine: rate in 1 / tau, force in kT / sigma, dt in tau.
     """
     p_start = 1.0 - exp(-rate * dt)
     for t in range(len(tethered)):

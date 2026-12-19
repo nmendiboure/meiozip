@@ -20,6 +20,7 @@ from meiozip.files import (
 from meiozip.mesh import make_sphere
 from meiozip.start import make_start
 from meiozip.telomeres import attached_telomeres
+from meiozip.units import make_units
 
 
 def sphere_path(folder, config):
@@ -35,11 +36,11 @@ def simulate(config, seed, output, verbose=True):
     tethered = attached_telomeres(chains, config["telomeres"]["attached"], rng)
     engine = Engine(config, chains, x, tethered, seed)
 
-    dt = config["physics"]["dt"]
+    dt_s = make_units(config).seconds(config["physics"]["dt"])
     run = config["run"]
-    warmup_steps = round(run["warmup"] / dt)
+    warmup_steps = round(run["warmup"] / dt_s)
     n_frames = run["frames"]
-    steps_per_frame = max(1, round(run["duration"] / dt / n_frames))
+    steps_per_frame = max(1, round(run["duration"] / dt_s / n_frames))
     if verbose:
         print(f"Cell {seed}: {len(x)} beads, {chains.sc_dsb.sum()} DSBs, "
               f"{warmup_steps + n_frames * steps_per_frame} steps")
@@ -53,7 +54,8 @@ def simulate(config, seed, output, verbose=True):
         engine.step = 0  # time 0 = the SC is switched on
         for frame in range(n_frames):
             events, tension = engine.advance(steps_per_frame)
-            write_frame(file, frame, engine.time_s, engine.state, tension)
+            write_frame(file, frame, engine.time_s, engine.positions_nm,
+                        engine.state, tension)
             append_events(file, events)
             if verbose and (frame + 1) % max(n_frames // 10, 1) == 0:
                 speed = engine.step / (time.perf_counter() - start)
@@ -69,7 +71,7 @@ def simulate(config, seed, output, verbose=True):
                                                     config).exists():
         # In beads, like the GSD
         make_sphere(config["nucleus"]["R"]
-                    / config["chromosomes"]["b"],
+                    / config["units"]["b"],
                     sphere_path(output.parent, config))
 
 

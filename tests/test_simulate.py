@@ -32,7 +32,8 @@ def test_one_cell(config, tmp_path):
     np.testing.assert_allclose(time_s, [0.01, 0.02])
     assert len(events) > 0
     # Event steps start at 0 when the SC is switched on
-    assert 0 <= events[:, 0].min() and events[:, 0].max() < 200
+    # 0.02 s = 400 steps of 5e-5 s
+    assert 0 <= events[:, 0].min() and events[:, 0].max() < 400
     assert path.with_suffix(".gsd").exists()
     assert not path.with_suffix(".part").exists()
 
@@ -63,5 +64,5 @@ def test_settings_are_never_mixed(config, tmp_path):
 
 
 def test_failed_cells_are_returned(config, tmp_path):
-    config["physics"]["dt"] = 1e-2   # refused by the engine
+    config["physics"]["dt"] = 1e-2   # tau: refused by the engine
     assert simulate_many(config, 2, tmp_path, workers=1) == [1, 2]

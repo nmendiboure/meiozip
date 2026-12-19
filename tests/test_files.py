@@ -32,10 +32,11 @@ def test_write_read_and_export(tmp_path):
     with create_h5(path, config, 7, chains, tethered) as file:
         for frame in range(3):
             events, tension = engine.advance(20)
-            write_frame(file, frame, engine.time_s, engine.state, tension)
+            write_frame(file, frame, engine.time_s, engine.positions_nm,
+                        engine.state, tension)
             append_events(file, events)
             all_events.append(events)
-        last_x = engine.state.x.copy()
+        last_x = engine.positions_nm.copy()
         last_closed = engine.state.closed.copy()
 
     assert read_config(path) == config
@@ -44,8 +45,9 @@ def test_write_read_and_export(tmp_path):
         assert np.array_equal(file["sc_closed"][2], last_closed)
         assert np.array_equal(file["events"][:], np.concatenate(all_events))
         assert len(file["events"]) > 0
-        np.testing.assert_allclose(file["time_s"][:], np.array([20, 40, 60])
-                                   * config["physics"]["dt"])
+        dt_s = config["physics"]["dt"] * 0.4   # tau = 0.4 s
+        np.testing.assert_allclose(file["time_s"][:],
+                                   np.array([20, 40, 60]) * dt_s)
         assert np.array_equal(file["bonds"][:], chains.bonds)
         assert file.attrs["seed"] == 7
 
@@ -54,7 +56,7 @@ def test_write_read_and_export(tmp_path):
     with gsd.hoomd.open(gsd_path) as frames:
         assert len(frames) == 3
         last = frames[2]
-        bead_nm = config["chromosomes"]["b"]
+        bead_nm = config["units"]["b"]
         np.testing.assert_allclose(last.particles.position, last_x / bead_nm,
                                    rtol=1e-6)
         assert np.all(last.particles.diameter < 1)   # bonds show between

@@ -1,9 +1,10 @@
 """Start positions of the beads, in nm, nucleus center at (0, 0, 0).
 
-Three shapes, every bond at its rest length (bead_nm):
+Three shapes, every bond one bead long (bead_nm):
 - straight: a line, anywhere in the nucleus
 - circular: a ring, anywhere in the nucleus (the only shape for rings)
-- bouquet: a hairpin hanging down, both telomeres on the envelope near the top
+- bouquet: a hairpin hanging down, both telomeres on the envelope near the
+  top, on the sphere where the engine holds them
 Homologs are placed apart from each other: pairing is what we simulate.
 """
 
@@ -63,19 +64,34 @@ def bouquet(n, bead_nm, room, rng):
     turn = 2 * np.pi * rng.random()
     out = np.array([np.sin(tilt) * np.cos(turn), np.sin(tilt) * np.sin(turn),
                     np.cos(tilt)])
-    anchor = (room - bead_nm / 2) * out
-    # All hang straight down (-z), side by side, so they do not cross
+    anchor = room * out
+    # All hang straight down (-z), side by side, so they do not cross.
+    # The second arm is aside along the envelope (side at right angles
+    # to out): its telomere is then only ~5 nm off the sphere.
     down = np.array([0.0, 0.0, -1.0])
-    side, _ = two_normals(down, rng)
+    side = np.cross(down, out)
+    if np.linalg.norm(side) < 1e-9:     # telomere right at the top
+        side, _ = two_normals(down, rng)
+    side /= np.linalg.norm(side)
 
-    n_down = (n + 1) // 2
-    if n_down * bead_nm > 2 * room:
+    # Two arms of n // 2 beads, both telomeres at the top. If n is odd,
+    # the middle bead closes the hairpin below them, as a triangle with
+    # sides of one bead.
+    n_arm = n // 2
+    if (n_arm + 1) * bead_nm > 2 * room:
         raise ValueError(f"a chromosome of {n} beads is too long "
                          "for the bouquet")
-    first_arm = anchor + np.arange(n_down)[:, None] * bead_nm * down
-    back = np.arange(n_down - 1, n_down - 1 - (n - n_down), -1)
-    second_arm = anchor + bead_nm * side + back[:, None] * bead_nm * down
-    return np.vstack([first_arm, second_arm])
+    depth = np.arange(n_arm)[:, None] * bead_nm * down
+    first_arm = anchor + depth
+    second_arm = (anchor + bead_nm * side + depth)[::-1]
+    middle = anchor + bead_nm * (side / 2 + (n_arm - 1 + np.sqrt(3) / 2)
+                                 * down)
+    # One bead aside, the second telomere is ~5 nm off the sphere:
+    # bring it back on it, along its radius
+    second_arm[-1] *= room / np.linalg.norm(second_arm[-1])
+    if n % 2 == 0:
+        return np.vstack([first_arm, second_arm])
+    return np.vstack([first_arm, middle, second_arm])
 
 
 SHAPES = {"straight": straight, "circular": circular, "bouquet": bouquet}
@@ -83,7 +99,7 @@ SHAPES = {"straight": straight, "circular": circular, "bouquet": bouquet}
 
 def make_start(config, rng):
     """(n_beads, 3) positions in nm, in the bead order of chains.py."""
-    bead_nm = config["chromosomes"]["b"]
+    bead_nm = config["units"]["b"]
     # A bead center stays half a bead inside the envelope
     room = config["nucleus"]["R"] - bead_nm / 2
     shape = SHAPES[config["start"]["shape"]]
@@ -93,7 +109,8 @@ def make_start(config, rng):
         for _homolog in range(2):
             for _try in range(MAX_TRIES):
                 chromosome = shape(n, bead_nm, room, rng)
-                inside = np.linalg.norm(chromosome, axis=1).max() <= room
+                inside = (np.linalg.norm(chromosome, axis=1).max()
+                          <= room * (1 + 1e-12))   # telomeres: on it
                 gaps = np.linalg.norm(
                     chromosome[:, None] - placed[None], axis=2)
                 apart = gaps.size == 0 or gaps.min() >= MIN_GAP * bead_nm

@@ -9,6 +9,7 @@ from numba import njit
 
 from meiozip.chains import make_chains
 from meiozip.config import DEFAULTS
+from meiozip.units import make_units
 from meiozip.zipper import (
     MATURE, PIONEER, UNZIP, ZIP, make_zipper_params, pair_axis_tension,
     sc_neighbours, update_zipper,
@@ -20,19 +21,26 @@ def seed_numba(seed):
     np.random.seed(seed)
 
 
+UNITS = make_units(DEFAULTS)   # b = 100 nm, tau = 0.4 s
+
+
 class Line:
-    """n SC pairs side by side: A along x, B at `gap` nm from A."""
+    """n SC pairs side by side: A along x, B at `gap` nm from A.
+
+    Positions in sigma (1 = 100 nm), as in the engine.
+    """
 
     def __init__(self, n, gap=50.0, isolated=False, **sc):
         config = copy.deepcopy(DEFAULTS)
-        config["physics"]["dt"] = 0.01   # as in step(): t_mature is in steps
+        # 0.01 s, as in step(): t_mature is counted in steps
+        config["physics"]["dt"] = UNITS.time(0.01)
         config["sc"].update(kon1=0.0, kon2=0.0, koff_end=0.0, koff_in=0.0)
         config["sc"].update(sc)
         self.config = config
-        self.params = make_zipper_params(config)
+        self.params = make_zipper_params(config, UNITS)
         self.x = np.zeros((2 * n, 3))
-        self.x[:n, 0] = self.x[n:, 0] = np.arange(n) * 100.0
-        self.x[n:, 1] = gap
+        self.x[:n, 0] = self.x[n:, 0] = np.arange(n) * 1.0
+        self.x[n:, 1] = UNITS.length(gap)
         self.sc_pairs = np.stack([np.arange(n), np.arange(n, 2 * n)], 1)
         self.sc_dsb = np.zeros(n, bool)
         if isolated:   # no neighbours: every pair on its own
@@ -48,17 +56,18 @@ class Line:
         self.events = np.zeros((n, 3), np.int64)
 
     def step(self, dt=0.01, step=0):
+        """One step of dt seconds."""
         n = update_zipper(self.x, self.sc_pairs, self.sc_dsb, self.left,
                           self.right, self.tension, self.closed,
                           self.permanent, self.pioneer, self.closed_steps,
-                          self.params, dt, step, self.events)
+                          self.params, UNITS.time(dt), step, self.events)
         return self.events[:n].copy()
 
 
 def test_pioneer_only_at_close_dsb():
     line = Line(10, kon1=1e9)
     line.sc_dsb[[2, 7]] = True
-    line.x[10 + 7, 1] = 500.0  # pair 7 too far apart (d1 = 200 nm)
+    line.x[10 + 7, 1] = 5.0  # pair 7 too far apart (500 > d1 = 200 nm)
     events = line.step(step=5)
     assert np.flatnonzero(line.closed).tolist() == [2]
     assert events.tolist() == [[5, 2, PIONEER]]
@@ -107,12 +116,13 @@ def test_bell_law():
     n, koff, dt = 20_000, 1.0, 0.1
     line = Line(n, isolated=True, koff_end=koff)
     params = line.params
-    tension = 4.1   # pN
+    tension = UNITS.force(4.1)   # 4.1 pN, in kT / sigma
     line.x[n:, 1] = params.sc_rest + tension / params.sc_k
     line.closed[:] = True
     seed_numba(2)
     line.step(dt)
-    expected = 1 - exp(-koff * exp(tension * params.bell_x / params.kT) * dt)
+    # x = 1 nm: T x / kT = 4.1 pN nm / 4.1 pN nm = 1
+    expected = 1 - exp(-koff * exp(1.0) * dt)
     assert abs((~line.closed).mean() - expected) < 0.015
 
 
@@ -131,9 +141,10 @@ def test_pioneer_matures_then_stays():
 def test_interference_slows_the_pioneer():
     n, kon1, dt = 20_000, 1.0, 0.1
     line = Line(n, isolated=True, kon1=kon1)
-    line.params = line.params._replace(interference=True, interference_x=1.0)
+    line.params = line.params._replace(interference=True,
+                                       interference_x=UNITS.length(1.0))
     line.sc_dsb[:] = True
-    line.tension[:] = 4.1   # stretched axis, pN
+    line.tension[:] = UNITS.force(4.1)   # stretched axis: 4.1 pN
     seed_numba(3)
     line.step(dt)
     expected = 1 - exp(-kon1 * exp(-1.0) * dt)

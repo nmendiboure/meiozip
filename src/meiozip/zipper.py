@@ -10,6 +10,7 @@ An SC pair (bead i of A, bead i of B) is open or closed. Each step:
 Every rate k becomes a chance p = 1 - exp(-k dt) for this step. All
 pairs are decided from the state at the start of the step, so the
 order of the loop does not matter.
+Reduced units, as in the engine: sigma, tau, kT = 1 (see units.py).
 """
 
 from math import exp
@@ -25,41 +26,42 @@ EVENT_NAMES = ["", "pioneer", "zip", "unzip", "mature"]
 
 
 class ZipperParams(NamedTuple):
-    kT: float               # pN nm
-    d1: float               # nm
-    kon1: float             # 1/s
-    d2: float               # nm
-    kon2: float             # 1/s
+    """Reduced units: sigma, 1 / tau, kT / sigma^2."""
+    d1: float               # sigma
+    kon1: float             # 1 / tau
+    d2: float               # sigma
+    kon2: float             # 1 / tau
     gap_bonus: float
-    koff_end: float         # 1/s
-    koff_inner: float       # 1/s
-    bell_x: float           # nm
-    sc_k: float             # pN/nm, spring of a closed pair
-    sc_rest: float          # nm
+    koff_end: float         # 1 / tau
+    koff_inner: float       # 1 / tau
+    bell_x: float           # sigma
+    sc_k: float             # kT / sigma^2, spring of a closed pair
+    sc_rest: float          # sigma
     mature_steps: int       # -1 = never
     interference: bool
-    interference_x: float   # nm
+    interference_x: float   # sigma
 
 
-def make_zipper_params(config):
+def make_zipper_params(config, units):
+    """The SC section of the config (nm, 1/s, pN/nm) in reduced units."""
     sc = config["sc"]
-    dt = config["physics"]["dt"]
-    mature = -1 if sc["t_mature"] is None else round(sc["t_mature"] / dt)
+    dt = config["physics"]["dt"]   # tau
+    mature = (-1 if sc["t_mature"] is None
+              else round(units.time(sc["t_mature"]) / dt))
     return ZipperParams(
-        kT=float(config["physics"]["kT"]),
-        d1=float(sc["d1"]),
-        kon1=float(sc["kon1"]),
-        d2=float(sc["d2"]),
-        kon2=float(sc["kon2"]),
+        d1=units.length(sc["d1"]),
+        kon1=units.rate(sc["kon1"]),
+        d2=units.length(sc["d2"]),
+        kon2=units.rate(sc["kon2"]),
         gap_bonus=float(sc["bonus"]),
-        koff_end=float(sc["koff_end"]),
-        koff_inner=float(sc["koff_in"]),
-        bell_x=float(sc["x"]),
-        sc_k=float(sc["k"]),
-        sc_rest=float(sc["l0"]),
+        koff_end=units.rate(sc["koff_end"]),
+        koff_inner=units.rate(sc["koff_in"]),
+        bell_x=units.length(sc["x"]),
+        sc_k=units.stiffness(sc["k"]),
+        sc_rest=units.length(sc["l0"]),
         mature_steps=int(mature),
         interference=bool(config["interference"]["enabled"]),
-        interference_x=float(config["interference"]["x"]),
+        interference_x=units.length(config["interference"]["x"]),
     )
 
 
@@ -133,10 +135,11 @@ def update_zipper(x, sc_pairs, sc_dsb, left, right, axis_tension,
                 koff = p.koff_inner if closed_left and closed_right else p.koff_end
                 if koff > 0.0:
                     # Bell law: koff(T) = koff0 exp(T x / kT)
-                    # (T: tension of the SC link, pN, > 0 when stretched;
-                    # x: distance to the transition, nm; kT: thermal energy)
+                    # (T: tension of the SC link, kT / sigma, > 0 when
+                    # stretched; x: distance to the transition, sigma;
+                    # kT = 1 in reduced units)
                     t = p.sc_k * (distance(x, a, b) - p.sc_rest)
-                    koff *= exp(t * p.bell_x / p.kT)
+                    koff *= exp(t * p.bell_x)
                 if np.random.random() < chance(koff, dt):
                     closed[k] = False
                     pioneer[k] = False
@@ -149,10 +152,10 @@ def update_zipper(x, sc_pairs, sc_dsb, left, right, axis_tension,
                 kon_pioneer = p.kon1
                 if p.interference:
                     # kon1(T) = kon1 exp(-T x / kT)
-                    # (T: mean axis tension around the DSB, pN; x > 0: a
-                    # stretched axis slows the pioneer link, x < 0: speeds it)
-                    kon_pioneer *= exp(-axis_tension[k] * p.interference_x
-                                       / p.kT)
+                    # (T: mean axis tension around the DSB, kT / sigma;
+                    # x > 0: a stretched axis slows the pioneer link,
+                    # x < 0: speeds it; kT = 1)
+                    kon_pioneer *= exp(-axis_tension[k] * p.interference_x)
             kon_zip = 0.0
             if (closed_left or closed_right) and d < p.d2:
                 kon_zip = p.kon2
