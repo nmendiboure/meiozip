@@ -70,7 +70,7 @@ DEFAULTS = {
     "run": {
         "warmup_s": 10.0,                # no SC, nothing saved
         "duration_s": 100.0,
-        "frames": 100,                   # saved to the HDF5
+        "frames": 1000,                  # saved: one every 0.1 s
     },
     "output": {
         "gsd": True,                     # also write a GSD for OVITO

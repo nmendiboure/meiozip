@@ -3,10 +3,14 @@
 import copy
 
 import numpy as np
+import pytest
 
 from meiozip.chains import make_chains
 from meiozip.config import DEFAULTS
-from meiozip.forces import compute_forces, make_params
+from meiozip.forces import (
+    add_repulsion, compute_forces, make_neighbours, make_params,
+    update_neighbours,
+)
 
 
 def small_cell(beads=6, closed=(1, 3)):
@@ -25,7 +29,7 @@ def forces(x, config, chains, sc_closed, tethered):
     tension = np.zeros(len(chains.bonds))
     energy = compute_forces(x, chains.bonds, chains.angles, tethered,
                             chains.sc_pairs, sc_closed, make_params(config),
-                            f, tension)
+                            make_neighbours(len(x)), f, tension)
     return energy, f, tension
 
 
@@ -84,3 +88,28 @@ def test_wall_and_tether_pull_inward():
     x[11] = [0, 0, -(inside + 50)]      # free telomere of B, out too
     _, f, _ = forces(x, config, chains, np.zeros(6, bool), tethered)
     assert f[0, 2] < 0 and f[11, 2] > 0
+
+
+def test_neighbour_list_gives_the_same_push_as_all_pairs():
+    # Beads walk at random; the list is kept between steps, as in the engine
+    rng = np.random.default_rng(4)
+    n, diameter, skin, k = 80, 100.0, 100.0, 0.1
+    x = rng.uniform(-400, 400, size=(n, 3))
+    every_pair = make_neighbours(n)
+    i, j = np.triu_indices(n, 1)
+    every_pair.pairs[:] = np.stack([i, j], 1)
+    every_pair.count[0] = len(i)
+    neighbours = make_neighbours(n)
+    remade = 0
+    for _ in range(300):
+        x += rng.normal(scale=8.0, size=x.shape)
+        before = neighbours.count[0], neighbours.x_ref[0, 0]
+        update_neighbours(x, neighbours, diameter, skin)
+        remade += (neighbours.count[0], neighbours.x_ref[0, 0]) != before
+        f_list, f_all = np.zeros_like(x), np.zeros_like(x)
+        e_list = add_repulsion(x, neighbours, k, diameter, f_list)
+        e_all = add_repulsion(x, every_pair, k, diameter, f_all)
+        assert e_list == pytest.approx(e_all)
+        np.testing.assert_allclose(f_list, f_all, atol=1e-12)
+    assert neighbours.count[0] < len(i) / 3   # far fewer pairs to check
+    assert 10 < remade < 300                  # remade now and then only

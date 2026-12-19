@@ -54,7 +54,10 @@ def test_write_read_and_export(tmp_path):
     with gsd.hoomd.open(gsd_path) as frames:
         assert len(frames) == 3
         last = frames[2]
-        np.testing.assert_allclose(last.particles.position, last_x, rtol=1e-6)
+        bead_nm = config["chromosomes"]["bead_nm"]
+        np.testing.assert_allclose(last.particles.position, last_x / bead_nm,
+                                   rtol=1e-6)
+        assert np.all(last.particles.diameter < 1)   # bonds show between
         n_sc = np.sum(last.bonds.typeid == 1)
         assert n_sc == last_closed.sum()
         assert np.sum(last.bonds.typeid == 0) == len(chains.bonds)

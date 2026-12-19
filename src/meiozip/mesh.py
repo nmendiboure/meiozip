@@ -17,13 +17,16 @@ bpy.ops.wm.obj_export(filepath=path, export_materials=False)
 """
 
 
-def make_sphere(radius_nm, path):
-    """Write a sphere around (0, 0, 0) to an .obj file, in nm like the GSD files."""
+def make_sphere(radius, path):
+    """Write a sphere around (0, 0, 0) to an .obj file.
+
+    radius in the unit of the GSD files: beads (see files.export_gsd).
+    """
     path.parent.mkdir(parents=True, exist_ok=True)
     command = [
         "blender", "--background", "--factory-startup",
         "--python-exit-code", "1", "--python-expr", BLENDER_SCRIPT,
-        "--", str(radius_nm), str(path.resolve()),
+        "--", str(radius), str(path.resolve()),
     ]
     try:
         result = subprocess.run(command, capture_output=True, text=True)

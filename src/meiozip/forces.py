@@ -4,10 +4,13 @@ Each add_* function adds its forces to f and returns its energy (the
 energy is only used by the tests, to check the forces).
 """
 
-from math import sqrt
+from math import inf, sqrt
 from typing import NamedTuple
 
+import numpy as np
 from numba import njit
+
+SKIN = 1.0   # the neighbour list reaches this x bead_nm past contact
 
 
 class ForceParams(NamedTuple):
@@ -16,6 +19,7 @@ class ForceParams(NamedTuple):
     bending: float       # bending stiffness, pN nm
     repulsion_k: float   # pN/nm
     diameter: float      # two beads closer than this push apart, nm
+    skin: float          # extra reach of the neighbour list, nm
     wall_k: float        # pN/nm
     wall_radius: float   # bead centers stay inside this sphere, nm
     tether_k: float      # pN/nm
@@ -35,6 +39,7 @@ def make_params(config):
         bending=float(config["axis"]["bending_kT"] * kT),
         repulsion_k=float(config["axis"]["repulsion_pN_nm"]),
         diameter=float(bead_nm),
+        skin=float(SKIN * bead_nm),
         wall_k=float(config["nucleus"]["wall_spring_pN_nm"]),
         wall_radius=float(inside),
         tether_k=float(config["telomeres"]["spring_pN_nm"]),
@@ -120,27 +125,70 @@ def add_bending(x, angles, bending, f):
     return energy
 
 
+class Neighbours(NamedTuple):
+    """Bead pairs close enough to touch soon: only they are checked."""
+    pairs: np.ndarray   # (room, 2) the pairs, the first `count` are used
+    count: np.ndarray   # (1,) number of pairs in the list
+    x_ref: np.ndarray   # (n_beads, 3) positions when the list was made
+
+
+def make_neighbours(n_beads):
+    return Neighbours(
+        pairs=np.zeros((n_beads * (n_beads - 1) // 2, 2), np.int64),
+        count=np.zeros(1, np.int64),
+        x_ref=np.full((n_beads, 3), inf),   # inf: made at the first call
+    )
+
+
 @njit(cache=True)
-def add_repulsion(x, k, diameter, f):
+def update_neighbours(x, neighbours, diameter, skin):
+    """Remake the list if a bead moved more than skin / 2 since the last one.
+
+    Two beads can only come into contact (d < diameter) if one of them
+    moved by skin / 2: until then, the pairs closer than diameter + skin
+    are all the pairs that can touch. The result is the same as checking
+    every pair, only faster.
+    """
+    moved = 0.0
+    for i in range(len(x)):
+        d2 = 0.0
+        for axis in range(3):
+            d2 += (x[i, axis] - neighbours.x_ref[i, axis]) ** 2
+        moved = max(moved, d2)
+    if moved <= (skin / 2) ** 2:
+        return
+    reach = diameter + skin
+    count = 0
+    for i in range(len(x)):
+        for j in range(i + 1, len(x)):
+            if distance(x, i, j) < reach:
+                neighbours.pairs[count, 0] = i
+                neighbours.pairs[count, 1] = j
+                count += 1
+    neighbours.count[0] = count
+    neighbours.x_ref[:] = x
+
+
+@njit(cache=True)
+def add_repulsion(x, neighbours, k, diameter, f):
     """Excluded volume: two beads closer than diameter push apart.
 
     E = k / 2 (diameter - d)^2 if d < diameter, else 0
     (d: distance between the 2 beads)
-    Every pair is checked, bonded ones too: at rest length they just touch.
+    Bonded pairs too: at rest length they just touch.
     """
     energy = 0.0
-    n = len(x)
-    for i in range(n):
-        for j in range(i + 1, n):
-            d = distance(x, i, j)
-            if d >= diameter:
-                continue
-            overlap = diameter - d
-            energy += 0.5 * k * overlap ** 2
-            for axis in range(3):
-                push = k * overlap * (x[j, axis] - x[i, axis]) / d
-                f[i, axis] -= push
-                f[j, axis] += push
+    for n in range(neighbours.count[0]):
+        i, j = neighbours.pairs[n, 0], neighbours.pairs[n, 1]
+        d = distance(x, i, j)
+        if d >= diameter:
+            continue
+        overlap = diameter - d
+        energy += 0.5 * k * overlap ** 2
+        for axis in range(3):
+            push = k * overlap * (x[j, axis] - x[i, axis]) / d
+            f[i, axis] -= push
+            f[j, axis] += push
     return energy
 
 
@@ -178,7 +226,7 @@ def add_tethers(x, beads, k, radius, f):
 
 @njit(cache=True)
 def compute_forces(x, bonds, angles, tethered, sc_pairs, sc_closed, params,
-                   f, tension):
+                   neighbours, f, tension):
     """All the forces: f (n_beads, 3) in pN, and tension (n_bonds) in pN.
 
     Returns the total energy in pN nm.
@@ -187,7 +235,8 @@ def compute_forces(x, bonds, angles, tethered, sc_pairs, sc_closed, params,
     p = params
     energy = add_bonds(x, bonds, p.bond_k, p.bond_rest, f, tension)
     energy += add_bending(x, angles, p.bending, f)
-    energy += add_repulsion(x, p.repulsion_k, p.diameter, f)
+    update_neighbours(x, neighbours, p.diameter, p.skin)
+    energy += add_repulsion(x, neighbours, p.repulsion_k, p.diameter, f)
     energy += add_wall(x, p.wall_k, p.wall_radius, f)
     energy += add_tethers(x, tethered, p.tether_k, p.tether_radius, f)
     energy += add_sc_links(x, sc_pairs, sc_closed, p.sc_k, p.sc_rest, f)

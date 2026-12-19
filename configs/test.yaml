@@ -11,4 +11,4 @@ sc:
 run:
   warmup_s: 1.0             # SC off, nothing saved
   duration_s: 2.0
-  frames: 20
+  frames: 200               # one every 0.01 s

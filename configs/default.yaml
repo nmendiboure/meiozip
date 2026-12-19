@@ -64,7 +64,7 @@ interference:
 run:
   warmup_s: 10.0            # SC off, nothing saved
   duration_s: 100.0         # SC on; time 0 = end of the warmup
-  frames: 100               # saved to the HDF5
+  frames: 1000              # saved: one every 0.1 s (~25 % more time)
 
 output:
   gsd: true                 # also write a GSD for OVITO

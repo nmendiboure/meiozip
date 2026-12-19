@@ -30,5 +30,5 @@ def test_test_yaml_runs(tmp_path):
     output = tmp_path / "cell.h5"
     main(["run", "-c", str(CONFIGS / "test.yaml"), "-o", str(output)])
     with h5py.File(output) as file:
-        assert file["positions"].shape == (20, 40, 3)
+        assert file["positions"].shape == (200, 40, 3)
     assert output.with_suffix(".gsd").exists()

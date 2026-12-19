@@ -23,7 +23,8 @@ from meiozip.telomeres import attached_telomeres
 
 
 def sphere_path(folder, config):
-    return folder / f"sphere_{config['nucleus']['radius_nm']}.obj"
+    """The sphere of a nucleus of radius 1000 nm: sphere_r1000nm.obj."""
+    return folder / f"sphere_r{config['nucleus']['radius_nm']}nm.obj"
 
 
 def simulate(config, seed, output, verbose=True):
@@ -66,7 +67,9 @@ def simulate(config, seed, output, verbose=True):
         export_gsd(output, output.with_suffix(".gsd"))
     if config["output"]["mesh"] and not sphere_path(output.parent,
                                                     config).exists():
-        make_sphere(config["nucleus"]["radius_nm"],
+        # In beads, like the GSD
+        make_sphere(config["nucleus"]["radius_nm"]
+                    / config["chromosomes"]["bead_nm"],
                     sphere_path(output.parent, config))
 
 

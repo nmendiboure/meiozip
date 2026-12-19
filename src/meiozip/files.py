@@ -1,5 +1,8 @@
 """Result files: one HDF5 per cell, and GSD to look at it in OVITO.
 
+The HDF5 is in nm; the GSD is in beads (1 = bead_nm), so that OVITO's
+default bond width shows the bonds.
+
 Inside the HDF5 (lengths in nm, forces in pN, times in s):
 - what does not change: chain, pair, position, bead_type, partner,
   bonds, angles, sc_pairs, sc_dsb, tethered
@@ -85,8 +88,11 @@ def read_config(path):
         return yaml.safe_load(file.attrs["config"])
 
 
+GSD_DIAMETER = 0.6   # beads drawn smaller than they are, to see the bonds
+
+
 def export_gsd(h5_path, gsd_path):
-    """Convert a result to GSD, for OVITO. Lengths are in nm.
+    """Convert a result to GSD, for OVITO. Lengths are in beads.
 
     Bonds: "axis" between neighbours, "sc" for each closed SC pair.
     Charge = pair number + 1, to color the beads by "Charge" in OVITO.
@@ -94,15 +100,15 @@ def export_gsd(h5_path, gsd_path):
     import gsd.hoomd
 
     with h5py.File(h5_path) as file:
-        positions = file["positions"][:]
+        bead_nm = file.attrs["bead_nm"]
+        positions = file["positions"][:] / bead_nm
         closed = file["sc_closed"][:]
         bonds = file["bonds"][:]
         sc_pairs = file["sc_pairs"][:]
         bead_type = file["bead_type"][:]
         pair = file["pair"][:]
         type_names = list(file.attrs["type_names"])
-        bead_nm = file.attrs["bead_nm"]
-        box = 2.2 * file.attrs["radius_nm"]
+        box = 2.2 * file.attrs["radius_nm"] / bead_nm
 
     with gsd.hoomd.open(gsd_path, "w") as out:
         for step, xyz in enumerate(positions):
@@ -114,7 +120,8 @@ def export_gsd(h5_path, gsd_path):
             frame.particles.position = xyz
             frame.particles.types = type_names
             frame.particles.typeid = bead_type
-            frame.particles.diameter = np.full(len(xyz), bead_nm, np.float32)
+            frame.particles.diameter = np.full(len(xyz), GSD_DIAMETER,
+                                               np.float32)
             frame.particles.charge = (pair + 1).astype(np.float32)
             frame.bonds.N = len(bonds) + len(links)
             frame.bonds.types = ["axis", "sc"]

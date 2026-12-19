@@ -17,7 +17,7 @@ from typing import NamedTuple
 import numpy as np
 from numba import njit
 
-from meiozip.forces import compute_forces, make_params
+from meiozip.forces import compute_forces, make_neighbours, make_params
 from meiozip.telomeres import add_rtm
 from meiozip.zipper import (
     make_zipper_params, pair_axis_tension, sc_neighbours, update_zipper,
@@ -52,6 +52,7 @@ class State(NamedTuple):
     closed_steps: np.ndarray
     kick_dir: np.ndarray      # RTM, see telomeres.py
     kick_left: np.ndarray
+    neighbours: tuple         # see forces.Neighbours
     events: np.ndarray        # (EVENTS_PER_BLOCK, 3) step, SC pair, code
 
 
@@ -98,7 +99,7 @@ def run_block(model, state, force_params, zipper_params, motion, sc_on,
         if n_events > room:
             return n, n_events
         compute_forces(s.x, m.bonds, m.angles, m.tethered, m.sc_pairs,
-                       s.closed, force_params, s.f, s.tension)
+                       s.closed, force_params, s.neighbours, s.f, s.tension)
         add_rtm(s.x, m.tethered, s.kick_dir, s.kick_left, motion.rtm_rate,
                 motion.rtm_force, motion.rtm_steps, motion.dt, s.f)
         s.tension_sum[:] += s.tension
@@ -173,6 +174,7 @@ class Engine:
             closed_steps=np.zeros(n_pairs, np.int64),
             kick_dir=np.zeros((len(tethered), 3)),
             kick_left=np.zeros(len(tethered), np.int64),
+            neighbours=make_neighbours(n_beads),
             events=np.zeros((EVENTS_PER_BLOCK, 3), np.int64),
         )
         self.motion = Motion(
