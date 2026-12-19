@@ -51,9 +51,9 @@ an SC pair, and an SC pair is either open or closed.
 
 | Piece | Rule |
 |---|---|
-| Axis | Neighbouring beads are held by springs, bending costs energy, and beads can't overlap. |
-| Nucleus | A sphere. A bead that crosses the envelope is pushed back in. |
-| Telomeres | The chain ends sit on the envelope and can slide along it. They move slowly, except during RTM kicks. |
+| Axis | A Kremer–Grest chain: hard beads that can't overlap, bonds that can't stretch past `R0`, and bending costs energy. Chains never pass through each other. |
+| Nucleus | A sphere. The envelope pushes back beads that touch it. |
+| Telomeres | The chain ends sit on the envelope and can slide along it, never leaving it. They move slowly, except during RTM kicks. |
 | DSB | One bead per pair, on one homolog. The first SC link can only form there. |
 | Pioneer link | An open DSB pair closer than `d1` closes at rate `kon1`. |
 | Zippering | An open pair next to a closed one and closer than `d2` closes at rate `kon2`. |
@@ -62,14 +62,29 @@ an SC pair, and an SC pair is either open or closed.
 
 ![The SC zipper: pioneer link, zippering, unzipping, Bell law](img/zipper.svg)
 
-A run starts with a warmup, during which the SC is off and nothing is
-saved. Then the SC is switched on and frames are saved. Time 0 is the end
-of the warmup.
+A run starts with a warmup, during which the SC is off. In a bouquet
+start, the attached telomeres are held still and get no RTM kick, so the
+chromosomes relax hanging from them. At time 0 everything is let go: the
+telomeres slide, RTM starts and the SC is switched on. The warmup is
+saved too, apart from the run (see Outputs).
 
 ## Equations
 
-Lengths are in nm, times in s and forces in pN, so energies are in pN·nm.
-The thermal energy kT is 4.1 pN·nm at 300 K.
+The config and the outputs are in nm, s and pN (energies in pN·nm; the
+thermal energy kT is 4.1 pN·nm at 300 K). Inside, the engine computes in
+reduced units, the usual ones for polymer models:
+
+| Unit | Value | Set by |
+|---|---|---|
+| length σ | one bead, 100 nm | `units.b` |
+| energy | kT = 4.1 pN·nm | `units.kT` |
+| time τ = b²/D | 0.4 s, the time a free bead takes to diffuse its own size | `units.b`, `units.D` |
+| force kT/σ | 0.041 pN | |
+| rate 1/τ | 2.5 /s | |
+
+The polymer (`axis`, `physics.dt`) is given in reduced units in the
+config, the biology (nucleus, telomeres, SC, durations) in nm, s and pN.
+`units.py` holds every conversion.
 
 ### Brownian motion
 
@@ -83,7 +98,7 @@ $$
 | Term | Meaning | Unit |
 |---|---|---|
 | **x** | position of the bead | nm |
-| Δt | time step (`dt`) | s |
+| Δt | time step (`dt` × τ) | s |
 | **F**ᵢ | total force on the bead (see Forces) | pN |
 | Dᵢ | diffusion coefficient of the bead: `D`, or `mobility` × `D` for an attached telomere | nm²/s |
 | D/kT | how far a 1 pN force drags the bead in one second | nm/(pN·s) |
@@ -92,8 +107,17 @@ $$
 ![One Brownian step: drift along the force, plus a random kick](img/brownian.svg)
 
 There is no inertia. At this scale friction is so strong that a bead
-stops as soon as the force stops (the motion is "overdamped"). With no
-force at all, the mean square displacement of a bead grows as 6 D t.
+forgets its speed in a few picoseconds, ten million times less than a
+step (the motion is "overdamped", Ermak et al., 1978, J Chem Phys). With
+no force at all, the mean square displacement of a bead grows as 6 D t.
+In reduced units the step reads x += mᵢ F Δt + √(2 mᵢ Δt) ξ, with mᵢ = 1,
+or `mobility` for an attached telomere.
+
+After each step, an attached telomere is put back on its sphere, at
+R − b/2 from the centre (its surface touches the envelope). It moves
+along its radius only, so its slide along the envelope is kept: it is
+free in 2D on the sphere and never leaves it (a constraint, like RATTLE
+on a sphere in HOOMD-blue).
 
 ### Forces
 
@@ -103,24 +127,44 @@ Each force comes from an energy E, and pushes the bead toward lower E.
 
 ![The nucleus: envelope, telomeres, RTM kick](img/nucleus.svg)
 
+The axis is the Kremer–Grest bead-spring chain (Kremer et al., 1990,
+J Chem Phys), the standard model of polymer simulation. Energies in kT,
+distances in σ:
+
 | Force | Energy | Meaning |
 |---|---|---|
-| Axis bond | $E = \frac{k}{2}(l - b)^2$ | spring between neighbours; l is their distance, `b` the rest length |
+| Excluded volume (WCA) | $E = 4\left[(1/d)^{12} - (1/d)^{6}\right] + 1$ if d < 2^(1/6) | hard beads: any two beads (bonded or not) closer than 112 nm push apart; 1 kT at contact (Weeks et al., 1971, J Chem Phys) |
+| Axis bond (FENE) | $E = -\frac{k R_0^2}{2}\ln\left(1 - (l/R_0)^2\right)$ | between neighbours; soft when short, infinitely stiff at `R0`: l never goes past 130 nm. With the WCA, the rest length is 0.95 σ |
 | Bending | $E = \kappa\,(1 - \cos\theta)$ | θ is the angle between two consecutive bonds, 0 when straight |
-| Excluded volume | $E = \frac{k_{rep}}{2}(b - d)^2$ if d < b | two beads closer than `b` push each other away |
-| Wall | $E = \frac{k_{wall}}{2}(r - R')^2$ if r > R′ | r is the distance to the centre, R′ = `R` − `b`/2 |
-| Telomere tether | $E = \frac{k}{2}(r - R')^2$ | keeps an attached telomere on the envelope; it can still slide |
+| Wall | $E = \mathrm{WCA}(R + 1/2 - r)$ | r: distance to the centre; the envelope pushes like a bead touching it from outside |
 | SC link | $E = \frac{k}{2}(d - l_0)^2$ | spring between the two beads of a closed SC pair |
 | RTM kick | $\mathbf{F} = F\,\mathbf{u}$ | about `rate` times per second, a telomere is pushed with force `F` along the envelope for `tau` seconds |
 
-The tension of an axis bond is simply the force in its spring:
+The tension of an axis bond is the net force along it, FENE pull minus
+WCA push. It is 0 at rest, positive when the bond is stretched, negative
+when it is compressed. The saved value, in pN, is the average since the
+previous frame.
 
-$$
-T = k\,(l - b)
-$$
+### Why chains never cross
 
-A positive T means the bond is stretched, a negative T that it is
-compressed. The saved value is the average since the previous frame.
+Two bonds can only pass through each other if, at some moment, they
+touch. For hard beads of size σ, this needs bonds of at least √2 σ =
+141 nm (two bonds crossing at their middles, with their four end beads
+σ apart). The FENE bond never reaches 130 nm, so the only way through is
+to squeeze the four end beads to 92 nm of each other against the WCA.
+The lowest energy of such a crossing, when both bonds are pulled with a
+tension T:
+
+| `R0` | T = 0 | 1 pN | 2.5 pN (RTM) | 5 pN |
+|---|---|---|---|---|
+| 1.5 σ (Kremer–Grest) | 75 kT | 59 kT | 38 kT | 18 kT |
+| 1.3 σ (meiozip) | 122 kT | 109 kT | 91 kT | 70 kT |
+
+At 70 kT the chance is about e⁻⁷⁰: never. The usual `R0` = 1.5 σ would
+lose half its barrier under the RTM pull. The config refuses an `R0` of
+√2 or more. `crossings.py` checks it: it finds every pair of bonds that
+pass through each other during a step (`Engine(check_crossings=True)`,
+used in the tests).
 
 ### From a rate to an event
 
@@ -170,65 +214,78 @@ case). With x < 0, tension helps them.
 ### Time step check
 
 If `dt` is too large, a spring overshoots its rest length in a single
-step. The run refuses to start when, for any spring k,
+step. In reduced units a spring k corrects a share k Δt of its stretch
+per step, and the run refuses to start when, for any spring,
 
 $$
-\frac{D\,k\,\Delta t}{k_BT} > 0.5
+k\,\Delta t > 0.2
 $$
 
-With `yeast.yaml` this ratio is 0.24 for the stiffest springs (`k_wall`
-and the telomere `k`) and 0.10 for the axis bonds. At 0.10 the bonds
-fluctuate about 10 % more than they should. Going down to `dt` = 1e-4 s
-brings that to about 2.5 %, but the run is four times slower.
+The stiffest is the axis bond at rest (FENE + WCA, k ≈ 1 240 kT/σ²):
+0.16 with `dt` = 1.25e-4 τ (5e-5 s). The step of the Euler scheme widens
+the bond fluctuations a little; against the exact Boltzmann
+distribution (mean 95.5 nm, spread 2.88 nm):
+
+| `dt` (τ) | mean | spread | time per simulated hour |
+|---|---|---|---|
+| 2e-4 | 95.7 nm | +16 % | ~8 min |
+| 1.25e-4 | 95.6 nm | +9 % | 12 min |
+| 6e-5 | 95.5 nm | +3.6 % | ~25 min |
+
+During a run, a bond reaching `R0`, a bead through the envelope or a
+bead jumping more than 0.2 σ in one step stops the run with an error.
 
 ## Parameters
 
 The names in the YAML files are kept short so they are easy to remember.
 The tables below say what each one means.
 
+**units** (the base of the reduced units)
+
+| Name | What | Unit | yeast.yaml |
+|---|---|---|---|
+| `b` | size of a bead (σ): axis length in one bead | nm | 100 |
+| `kT` | thermal energy | pN·nm | 4.1 |
+| `D` | diffusion coefficient of a free bead | nm²/s | 2.5e4 |
+
 **physics**
 
 | Name | What | Unit | yeast.yaml |
 |---|---|---|---|
-| `kT` | thermal energy | pN·nm | 4.1 |
-| `D` | diffusion coefficient of a free bead | nm²/s | 2.5e4 |
-| `dt` | time step | s | 4.0e-4 |
+| `dt` | time step | τ | 1.25e-4 (5e-5 s) |
 
 **nucleus**
 
 | Name | What | Unit | yeast.yaml |
 |---|---|---|---|
 | `R` | radius | nm | 1000 |
-| `k_wall` | stiffness of the envelope | pN/nm | 0.1 |
 
 **chromosomes**
 
 | Name | What | Unit | yeast.yaml |
 |---|---|---|---|
 | `beads` | beads per homolog, one number per pair (1 to 3 pairs) | beads | [10, 15, 30] |
-| `b` | axis length in one bead, also the bond rest length | nm | 100 |
 | `circular` | ring chromosomes without telomeres (then set `start.shape: circular` and `telomeres.attached: none`) | | false |
 
 **start**
 
 | Name | What | Unit | yeast.yaml |
 |---|---|---|---|
-| `shape` | `straight`, `circular` or `bouquet` (telomeres at the top, chromosomes hanging down) | | bouquet |
+| `shape` | `straight`, `circular` or `bouquet` (telomeres at the top, chromosomes hanging down). Attached telomeres need `bouquet`, the only start with them on the envelope | | bouquet |
 
 **axis**
 
 | Name | What | Unit | yeast.yaml |
 |---|---|---|---|
-| `k` | bond spring | pN/nm | 0.04 |
-| `kappa` | bending stiffness | kT | 2.0 |
-| `k_rep` | excluded volume spring | pN/nm | 0.1 |
+| `k` | FENE stiffness (Kremer–Grest value) | kT/σ² | 30 |
+| `R0` | FENE maximum bond length, between 1 and √2 | σ | 1.3 |
+| `kappa` | bending stiffness; persistence length `kappa` × bond length | kT | 2.0 |
 
 **telomeres**
 
 | Name | What | Unit | yeast.yaml |
 |---|---|---|---|
 | `attached` | which ends sit on the envelope: `both`, `one` or `none` | | both |
-| `k` | tether spring | pN/nm | 0.1 |
 | `mobility` | an attached telomere diffuses with `mobility` × `D` | | 0.035 |
 | `rtm.rate` | kicks per telomere | 1/s | 0.5 |
 | `rtm.F` | force of a kick | pN | 2.5 |
@@ -268,7 +325,7 @@ The tables below say what each one means.
 
 | Name | What | Unit | yeast.yaml |
 |---|---|---|---|
-| `warmup` | time with the SC off, not saved | s | 10 |
+| `warmup` | time with the SC off (bouquet held), saved apart | s | 30 |
 | `duration` | time with the SC on, saved | s | 100 |
 | `frames` | number of frames saved, evenly spaced | | 1000 |
 
@@ -291,7 +348,14 @@ educated guesses for now.
 | `rtm.F` = 2.5 pN | same area in wild type: 1.2 to 2.1 µm² (1.41) | Lee et al., 2012, PLoS Genet |
 | `kon2` = 0.05 /s | SC growth of about 67 nm/min (about 55) | Pollard et al., 2023, Front Cell Dev Biol |
 | `kon1` = 0.1 /s | about 24 % more loci paired over 2 h (about 20 %), a rough fit | Lee et al., 2012, PLoS Genet |
-| `dt` = 4e-4 s | bonds about 10 % too loose, 4 times faster than 1e-4 s | our own check |
+
+These fits were made with the previous engine (harmonic bonds and soft
+beads). The Kremer–Grest engine moves the chains differently, so they
+have to be checked again.
+
+The warmup of 30 s comes from the relaxation of the chromosomes in a
+held bouquet: their radius of gyration settles in 2–4 s for 10 and 15
+beads, and in about 20 s for 30 beads.
 
 One thing does not match yet. In the model, pairing and SC growth level
 off after about 15 min, whereas real cells keep pairing for hours.
@@ -307,14 +371,16 @@ Each cell gets one HDF5 file (`cell_0001.h5`), in nm, pN and s:
 | `sc_closed`, `sc_permanent` | frames × SC pairs | state of each SC pair |
 | `time_s` | frames | time of each frame |
 | `events` | one row per event: (step, SC pair, code) | every SC change, at the exact step |
+| `warmup/positions`, `warmup/time_s` | warmup frames × beads × 3 | the warmup, from −`warmup` to 0 s, left out of the figures |
 | `chain`, `pair`, `position`, `bead_type`, `bonds`, `angles`, `sc_pairs`, `sc_dsb`, `tethered` | | the parts that never change |
 
 The config used for the run is stored in the file too
 (`attrs["config"]`).
 
 Each cell also gets a GSD file (`cell_0001.gsd`) to watch in OVITO. It is
-in bead units (1 = 100 nm) and contains the axis and SC bonds. Colour by
-`Charge` to tell the pairs apart.
+in bead units (1 = 100 nm) and contains the axis and SC bonds. It starts
+with the warmup, then the run. Colour by `Charge` to tell the pairs
+apart.
 
 `meiozip plot FOLDER` writes these figures to `FOLDER/plots/`, as PDF and
 PNG:
@@ -337,9 +403,9 @@ into the same limits. Here is how the two compare.
 |---|---|---|
 | Tension per bond | computed and saved at every step | not available, only the net force on each bead |
 | SC rules (zipper, Bell, interference) | plain Python and Numba in `zipper.py` | custom plugins inside the engine |
-| Time | real seconds, with no bead mass or inertia | a mass and a friction to tune |
+| Time | Brownian, no bead mass or inertia; reduced units inside, seconds outside | a mass and a friction to tune |
 | Rates | turned into p = 1 − e^(−k dt) and checked every step | often checked every N steps, so the kinetics depend on N |
-| Speed | about 10 µs per step for 110 beads, so 1.5 min per simulated hour | fast, but with 100 beads there is little to gain |
+| Speed | about 10 µs per step for 110 beads, so 12 min per simulated hour | fast, but with 100 beads there is little to gain |
 | Size of the code | about 1,900 lines of Python | a large framework |
 
 ## Code
@@ -347,12 +413,14 @@ into the same limits. Here is how the two compare.
 | File | What it does |
 |---|---|
 | `config.py` | reads the YAML, fills in the defaults and rejects wrong values |
+| `units.py` | the reduced units and every conversion |
 | `chains.py` | builds the beads, bonds, angles, SC pairs and DSBs |
 | `start.py` | places the chromosomes at the start |
-| `forces.py` | computes the forces and the tension (Numba) |
+| `forces.py` | computes the forces and the tension: WCA, FENE, bending, wall, SC (Numba) |
 | `telomeres.py` | handles attached telomeres and RTM kicks |
 | `zipper.py` | applies the SC rules |
-| `engine.py` | runs the Brownian steps |
+| `engine.py` | runs the Brownian steps, holds telomeres on the envelope |
+| `crossings.py` | finds bonds passing through each other (tests) |
 | `files.py` | writes HDF5 and GSD |
 | `simulate.py` | runs one cell, or many in parallel |
 | `plots.py` | draws the figures |

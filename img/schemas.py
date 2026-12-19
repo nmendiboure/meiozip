@@ -105,7 +105,7 @@ bead(ax, q)
 ax.annotate("", (0, -0.35), (1.25, -0.35),
             arrowprops=dict(arrowstyle="<->", color=GREY, lw=1))
 ax.text(0.62, -0.42, "l", ha="center", va="top", style="italic")
-note(ax, "spring k, rest length b = 100 nm\ntension T = k (l − b)")
+note(ax, "FENE bond, never longer than R0 = 130 nm\nrest length 95 nm, tension T")
 
 ax = axes[1]
 panel(ax, (-0.3, 2.1), (-0.7, 1.0), "Bending")
@@ -129,7 +129,7 @@ for x in (p, q):
     bead(ax, x, BLUE, r=0.05)
 arrow(ax, p, p - [0.45, 0], BLUE)
 arrow(ax, q, q + [0.45, 0], BLUE)
-note(ax, "closer than b: pushed apart\nforce k_rep (b − d)")
+note(ax, "closer than 112 nm: pushed apart\nWCA, hard beads (1 kT at contact)")
 save(fig, "axis")
 
 
