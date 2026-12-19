@@ -1,9 +1,9 @@
 """Telomeres on the envelope, and their rapid movements (RTM).
 
 RTM: actin cables outside the nucleus drag the attached telomeres along
-the envelope (Koszul 2008). Here, each attached telomere starts a kick
-at a random time, then is pushed for a while in one direction, along
-the envelope.
+the envelope (Koszul et al., 2008, Cell). Here, each attached telomere
+starts a kick at a random time, then is pushed for a while in one
+direction, along the envelope.
 """
 
 from math import exp, sqrt

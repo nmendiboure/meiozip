@@ -28,7 +28,7 @@ def test_free_bead_msd():
     f = np.zeros((n, 3))
     seed_numba(1)
     for _ in range(steps):
-        brownian_move(x, f, 0.0, np.sqrt(2 * D * dt))
+        brownian_move(x, f, 0.0, np.sqrt(2 * D * dt), np.ones(n))
     msd = np.mean(np.sum(x ** 2, axis=1))
     assert msd == pytest.approx(6 * D * dt * steps, rel=0.03)
 
@@ -36,8 +36,33 @@ def test_free_bead_msd():
 def test_drift_follows_the_force():
     # No noise: a bead moves by (D / kT) F dt
     x = np.zeros((1, 3))
-    brownian_move(x, np.array([[1.0, 0, 0]]), 1e5 / 4.1 * 1e-4, 0.0)
+    brownian_move(x, np.array([[1.0, 0, 0]]), 1e5 / 4.1 * 1e-4, 0.0,
+                  np.ones(1))
     assert x[0, 0] == pytest.approx(1e5 / 4.1 * 1e-4)
+
+
+def test_mobility_slows_a_bead():
+    # D_i = mobility x D: MSD = 6 mobility D t, drift x mobility
+    n, D, dt, steps, m = 20_000, 1e5, 1e-4, 100, 0.1
+    x = np.zeros((n, 3))
+    seed_numba(2)
+    for _ in range(steps):
+        brownian_move(x, np.zeros((n, 3)), 0.0, np.sqrt(2 * D * dt),
+                      np.full(n, m))
+    msd = np.mean(np.sum(x ** 2, axis=1))
+    assert msd == pytest.approx(6 * m * D * dt * steps, rel=0.03)
+    x = np.zeros((1, 3))
+    brownian_move(x, np.array([[1.0, 0, 0]]), 2.0, 0.0, np.array([m]))
+    assert x[0, 0] == pytest.approx(2.0 * m)
+
+
+def test_only_attached_telomeres_are_slowed():
+    config = copy.deepcopy(DEFAULTS)
+    config["telomeres"]["mobility"] = 0.2
+    engine = make_engine(config)
+    slow = np.flatnonzero(engine.model.mobility < 1)
+    assert np.array_equal(slow, np.sort(engine.model.tethered))
+    assert np.all(engine.model.mobility[slow] == 0.2)
 
 
 def test_bond_fluctuations():

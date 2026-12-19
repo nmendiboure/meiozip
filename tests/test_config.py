@@ -40,6 +40,7 @@ physics:
     ("dsb:\n  beads: [[0, 20]]", "pair 0 has no bead 20"),
     ("sc:\n  d2_nm: 300", "d2_nm must not be larger"),
     ("physics:\n  dt_s: 0", "dt_s must be > 0"),
+    ("telomeres:\n  mobility: 0", "mobility must be > 0 and <= 1"),
 ])
 def test_wrong_values(tmp_path, text, message):
     with pytest.raises(ValueError, match=message):

@@ -44,8 +44,8 @@ def test_write_read_and_export(tmp_path):
         assert np.array_equal(file["sc_closed"][2], last_closed)
         assert np.array_equal(file["events"][:], np.concatenate(all_events))
         assert len(file["events"]) > 0
-        np.testing.assert_allclose(file["time_s"][:],
-                                   np.array([20, 40, 60]) * 1e-4)
+        np.testing.assert_allclose(file["time_s"][:], np.array([20, 40, 60])
+                                   * config["physics"]["dt_s"])
         assert np.array_equal(file["bonds"][:], chains.bonds)
         assert file.attrs["seed"] == 7
 

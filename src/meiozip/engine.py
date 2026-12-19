@@ -3,10 +3,11 @@
 Overdamped: friction wins over inertia, a bead has no speed of its own.
 At each step it moves by its force plus a random thermal kick:
 
-    x(t + dt) = x(t) + (D / kT) F dt + sqrt(2 D dt) xi
+    x(t + dt) = x(t) + (D_i / kT) F dt + sqrt(2 D_i dt) xi
 
-(x: position, nm; D: diffusion of a free bead, nm^2/s; kT: thermal
-energy, pN nm; F: force on the bead, pN; dt: time step, s;
+(x: position, nm; D_i = mobility_i x D: diffusion of bead i, nm^2/s,
+D of a free bead times its mobility, 1 except for attached telomeres;
+kT: thermal energy, pN nm; F: force on the bead, pN; dt: time step, s;
 xi: random number, Gaussian, mean 0, variance 1, one per axis)
 """
 
@@ -31,6 +32,7 @@ class Model(NamedTuple):
     bonds: np.ndarray
     angles: np.ndarray
     tethered: np.ndarray    # telomeres held on the envelope
+    mobility: np.ndarray    # D of each bead / D, see brownian_move
     sc_pairs: np.ndarray
     sc_dsb: np.ndarray
     left: np.ndarray        # SC pair on the left, -1 if none
@@ -69,11 +71,17 @@ def seed_numba(seed):
 
 
 @njit(cache=True)
-def brownian_move(x, f, drift_dt, noise):
-    """x(t + dt) = x(t) + (D / kT) F dt + sqrt(2 D dt) xi"""
+def brownian_move(x, f, drift_dt, noise, mobility):
+    """x(t + dt) = x(t) + (D_i / kT) F dt + sqrt(2 D_i dt) xi
+
+    drift_dt = D dt / kT and noise = sqrt(2 D dt) are for a free bead;
+    bead i has D_i = mobility[i] x D.
+    """
     for i in range(len(x)):
+        m = mobility[i]
         for axis in range(3):
-            x[i, axis] += drift_dt * f[i, axis] + noise * np.random.normal()
+            x[i, axis] += (m * drift_dt * f[i, axis]
+                           + sqrt(m) * noise * np.random.normal())
 
 
 @njit(cache=True)
@@ -102,7 +110,8 @@ def run_block(model, state, force_params, zipper_params, motion, sc_on,
                 s.x, m.sc_pairs, m.sc_dsb, m.left, m.right, s.pair_tension,
                 s.closed, s.permanent, s.pioneer, s.closed_steps,
                 zipper_params, motion.dt, first_step + n, s.events[n_events:])
-        brownian_move(s.x, s.f, motion.drift * motion.dt, motion.noise)
+        brownian_move(s.x, s.f, motion.drift * motion.dt, motion.noise,
+                      m.mobility)
     return n_steps, n_events
 
 
@@ -139,11 +148,14 @@ class Engine:
         dt = physics["dt_s"]
         left, right = sc_neighbours(chains)
         n_beads, n_pairs = len(x), len(chains.sc_pairs)
+        mobility = np.ones(n_beads)
+        mobility[tethered] = config["telomeres"]["mobility"]
 
         self.model = Model(
             bonds=chains.bonds.astype(np.int64),
             angles=chains.angles.astype(np.int64),
             tethered=tethered.astype(np.int64),
+            mobility=mobility,
             sc_pairs=chains.sc_pairs.astype(np.int64),
             sc_dsb=chains.sc_dsb,
             left=left,

@@ -11,8 +11,9 @@ import yaml
 DEFAULTS = {
     "physics": {
         "kT_pN_nm": 4.1,                 # thermal energy at 300 K
-        "bead_diffusion_nm2_s": 1.0e5,   # D of a free bead, to calibrate
-        "dt_s": 1.0e-4,                  # time step
+        # D of a free bead: locus MSD (Herbert et al., 2017, EMBO J)
+        "bead_diffusion_nm2_s": 2.5e4,
+        "dt_s": 4.0e-4,                  # time step: bonds spread ~10 % too much
     },
     "nucleus": {
         "radius_nm": 1000,
@@ -34,9 +35,13 @@ DEFAULTS = {
     "telomeres": {
         "attached": "both",              # both | one | none
         "spring_pN_nm": 0.1,             # ties a telomere to the envelope
+        # D of an attached telomere = mobility x D (its envelope anchor
+        # drags it): csm4 telomere motion (Lee et al., 2012, PLoS Genet)
+        "mobility": 0.035,
         "rtm": {                         # rapid telomere movements
             "rate_per_s": 0.5,           # kicks per telomere per second
-            "force_pN": 0.02,            # about 0.5 um/s with the default D
+            # Wild-type telomere motion (Lee et al., 2012, PLoS Genet)
+            "force_pN": 2.5,
             "duration_s": 1.0,
         },
     },
@@ -50,7 +55,8 @@ DEFAULTS = {
         "d1_nm": 200,                    # pioneer link: DSB pair closer than this
         "kon1_per_s": 0.1,
         "d2_nm": 150,                    # zippering: next to a closed pair
-        "kon2_per_s": 1.0,
+        # SC growth ~67 nm/min (Pollard et al., 2023, Front Cell Dev Biol)
+        "kon2_per_s": 0.05,
         "gap_bonus": 1.0,                # kon2 x this if both neighbours closed
         "koff_end_per_s": 0.01,          # last pair of a closed stretch
         "koff_inner_per_s": 0.0,         # pair inside a closed stretch
@@ -126,6 +132,9 @@ def check(config):
                  "koff_inner_per_s"):
         if sc[name] < 0:
             raise ValueError(f"sc.{name} must be >= 0")
+
+    if not 0 < config["telomeres"]["mobility"] <= 1:
+        raise ValueError("telomeres.mobility must be > 0 and <= 1")
 
     for name in ("kT_pN_nm", "bead_diffusion_nm2_s", "dt_s"):
         if config["physics"][name] <= 0:
