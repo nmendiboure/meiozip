@@ -1,0 +1,33 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "meiozip"
+version = "0.1.0"
+description = "Brownian dynamics of yeast homologs zipped by the synaptonemal complex"
+license = "MIT"
+license-files = ["LICENSE"]
+authors = [{ name = "Nicolas Mendiboure" }]
+requires-python = ">=3.14"
+dependencies = [
+    "numpy>=2.4",
+    "numba>=0.65",
+    "scipy>=1.16",
+    "h5py>=3.16",
+    "gsd>=5.0",
+    "pyyaml>=6.0",
+    "matplotlib>=3.10",
+]
+
+[project.optional-dependencies]
+test = ["pytest>=9.0"]
+
+[project.scripts]
+meiozip = "meiozip.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
