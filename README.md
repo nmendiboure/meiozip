@@ -18,7 +18,7 @@ they move, pair, and are zipped together by the synaptonemal complex
 
 ## The biology in a few lines
 
-| Word | In one sentence |
+| Word | Meaning |
 |---|---|
 | Homologs | The two copies of a chromosome, one from each parent. |
 | DSB | A double-strand break, cut on purpose: its repair looks for the homolog and links the two. |
@@ -29,19 +29,6 @@ they move, pair, and are zipped together by the synaptonemal complex
 | RTM | Rapid telomere movements: actin outside the nucleus drags the telomeres along the envelope. |
 | Interference | A CO makes other COs nearby less likely, over µm of axis. |
 | Seat-belt hypothesis | The first link pulls on both axes; that tension, spread along them, holds back the other force-sensitive events nearby, like a seat belt locking when pulled. |
-
-**What the code asks, in short:**
-
-| | |
-|---|---|
-| **Who** | 1 to 3 homolog pairs, chains of beads of 100 nm of axis. |
-| **What** | How homologs pair and synapse, and how tension spreads along the axes after a first SC link. |
-| **Where** | Inside a spherical nucleus (radius 1 µm), telomeres held on the envelope. |
-| **When** | Meiotic prophase, minutes to hours. |
-| **How** | Beads move by Brownian dynamics; SC pairs open and close at rates; the tension of every bond is saved. |
-| **Why** | To test whether axis tension can explain interference (Zhang et al., 2014, Nature): compare runs with `interference.enabled` on and off. |
-
----
 
 ## Quick start
 
@@ -98,7 +85,7 @@ energy at 300 K, the size of a random kick.
 Each step, every bead moves a little along its force, plus a random kick:
 
 $$
-\mathbf{x}(t+\Delta t) = \mathbf{x}(t) + \frac{D_i}{k_BT}\,\mathbf{F}_i\,\Delta t + \sqrt{2 D_i \Delta t}\;\boldsymbol{\xi}
+\mathbf{x}(t+\Delta t) = \mathbf{x}(t) + \frac{D_i}{k_BT}\,\mathbf{F}_i\,\Delta t + \sqrt{2 D_i \Delta t}\;{\xi}
 $$
 
 | Term | Meaning | Unit |
@@ -117,7 +104,7 @@ Without forces, a bead's mean square displacement is 6 D t.
 
 Each force comes from an energy E: the bead is pushed down the slope of E.
 
-| Force | Energy | In words |
+| Force | Energy | Meaning|
 |---|---|---|
 | Axis bond | $E = \frac{k}{2}(l - b)^2$ | a spring of rest length `b` between neighbours, l their distance |
 | Bending | $E = \kappa\,(1 - \cos\theta)$ | θ = angle between two bonds, 0 when straight |
@@ -367,7 +354,3 @@ OVITO: axis and SC bonds, colour by `Charge` = pair number.
 | `plots.py` | the figures |
 | `cli.py` | the `meiozip` command |
 | `mesh.py` | the nucleus sphere, through Blender |
-
-References: Bell, 1978, Science; Herbert et al., 2017, EMBO J; Koszul
-et al., 2008, Cell; Lee et al., 2012, PLoS Genet; Pollard et al., 2023,
-Front Cell Dev Biol; Zhang et al., 2014, Nature.
