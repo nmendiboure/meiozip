@@ -1,0 +1,123 @@
+"""Result files: one HDF5 per cell, and GSD to look at it in OVITO.
+
+Inside the HDF5 (lengths in nm, forces in pN, times in s):
+- what does not change: chain, pair, position, bead_type, partner,
+  bonds, angles, sc_pairs, sc_dsb, tethered
+- one row per frame: time_s, positions, sc_closed, sc_permanent, and
+  tension, the mean tension of each axis bond since the frame before
+- events: one row per SC change (step, SC pair, code), see event_names;
+  time = step * dt_s
+"""
+
+from importlib.metadata import version
+
+import h5py
+import numpy as np
+import yaml
+
+from meiozip.chains import TYPE_NAMES
+from meiozip.zipper import EVENT_NAMES
+
+
+def cell_path(folder, seed):
+    return folder / f"cell_{seed:04d}.h5"
+
+
+def create_h5(path, config, seed, chains, tethered):
+    """Create the file and write all that does not change over time."""
+    n_frames = config["run"]["frames"]
+    n_beads = len(chains.chain)
+    n_pairs = len(chains.sc_pairs)
+    n_bonds = len(chains.bonds)
+    file = h5py.File(path, "w")
+
+    for name in ("chain", "pair", "position", "bead_type", "partner",
+                 "bonds", "angles", "sc_pairs", "sc_dsb"):
+        file[name] = getattr(chains, name)
+    file["tethered"] = tethered
+
+    def per_frame(name, shape, dtype):
+        file.create_dataset(name, (n_frames, *shape), dtype,
+                            chunks=(1, *shape), compression="gzip")
+
+    per_frame("positions", (n_beads, 3), np.float32)
+    per_frame("sc_closed", (n_pairs,), bool)
+    per_frame("sc_permanent", (n_pairs,), bool)
+    per_frame("tension", (n_bonds,), np.float32)
+    file.create_dataset("time_s", (n_frames,), float)
+    file.create_dataset("events", (0, 3), np.int64, maxshape=(None, 3),
+                        chunks=(1024, 3))
+
+    file.attrs.update({
+        "version": version("meiozip"),
+        "seed": seed,
+        "config": yaml.safe_dump(config, sort_keys=False),
+        "type_names": TYPE_NAMES,
+        "event_names": EVENT_NAMES,
+        "bead_nm": config["chromosomes"]["bead_nm"],
+        "radius_nm": config["nucleus"]["radius_nm"],
+        "dt_s": config["physics"]["dt_s"],
+        "circular": chains.circular,
+    })
+    return file
+
+
+def write_frame(file, frame, time_s, state, tension):
+    """Save frame number `frame`: positions, SC state, mean axis tension."""
+    file["time_s"][frame] = time_s
+    file["positions"][frame] = state.x
+    file["sc_closed"][frame] = state.closed
+    file["sc_permanent"][frame] = state.permanent
+    file["tension"][frame] = tension
+
+
+def append_events(file, events):
+    """Add rows (step, SC pair, code) at the end of the events."""
+    dataset = file["events"]
+    n = len(dataset)
+    dataset.resize(n + len(events), axis=0)
+    dataset[n:] = events
+
+
+def read_config(path):
+    """Settings used to simulate a cell."""
+    with h5py.File(path) as file:
+        return yaml.safe_load(file.attrs["config"])
+
+
+def export_gsd(h5_path, gsd_path):
+    """Convert a result to GSD, for OVITO. Lengths are in nm.
+
+    Bonds: "axis" between neighbours, "sc" for each closed SC pair.
+    Charge = pair number + 1, to color the beads by "Charge" in OVITO.
+    """
+    import gsd.hoomd
+
+    with h5py.File(h5_path) as file:
+        positions = file["positions"][:]
+        closed = file["sc_closed"][:]
+        bonds = file["bonds"][:]
+        sc_pairs = file["sc_pairs"][:]
+        bead_type = file["bead_type"][:]
+        pair = file["pair"][:]
+        type_names = list(file.attrs["type_names"])
+        bead_nm = file.attrs["bead_nm"]
+        box = 2.2 * file.attrs["radius_nm"]
+
+    with gsd.hoomd.open(gsd_path, "w") as out:
+        for step, xyz in enumerate(positions):
+            links = sc_pairs[closed[step]]
+            frame = gsd.hoomd.Frame()
+            frame.configuration.step = step
+            frame.configuration.box = [box, box, box, 0, 0, 0]
+            frame.particles.N = len(xyz)
+            frame.particles.position = xyz
+            frame.particles.types = type_names
+            frame.particles.typeid = bead_type
+            frame.particles.diameter = np.full(len(xyz), bead_nm, np.float32)
+            frame.particles.charge = (pair + 1).astype(np.float32)
+            frame.bonds.N = len(bonds) + len(links)
+            frame.bonds.types = ["axis", "sc"]
+            frame.bonds.typeid = np.repeat([0, 1], [len(bonds), len(links)])
+            frame.bonds.group = np.concatenate([bonds, links])
+            out.append(frame)
