@@ -1,0 +1,14 @@
+# Quick check of the installation: 1 pair of 20 beads, ~1 s to run.
+# Every value not written here takes its default (see config.py).
+
+chromosomes:
+  beads: [20]
+
+sc:
+  kon1_per_s: 1.0           # high, so that something happens in 2 s
+  kon2_per_s: 10.0
+
+run:
+  warmup_s: 1.0             # SC off, nothing saved
+  duration_s: 2.0
+  frames: 20
