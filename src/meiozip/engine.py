@@ -24,6 +24,7 @@ from typing import NamedTuple
 import numpy as np
 from numba import njit
 
+from meiozip.crossings import count_crossings
 from meiozip.forces import (
     compute_forces, fene, make_neighbours, wca, ForceParams,
 )
@@ -36,6 +37,7 @@ from meiozip.zipper import (
 EVENTS_PER_BLOCK = 10_000   # room for events before Python collects them
 MAX_RELAXATION = 0.2        # see check_time_step
 MAX_STEP = 0.2              # sigma: a longer step stops the run, see move
+CROSSINGS_KEPT = 1000       # crossings kept in detail (step, bond, bond)
 WCA_STIFFNESS = 456.0       # kT / sigma^2, WCA curvature at contact
 
 
@@ -66,6 +68,9 @@ class State(NamedTuple):
     kick_left: np.ndarray
     neighbours: tuple         # see forces.Neighbours
     events: np.ndarray        # (EVENTS_PER_BLOCK, 3) step, SC pair, code
+    x_before: np.ndarray      # positions before the move, for crossings
+    crossings: np.ndarray     # (1,) bond crossings counted so far
+    crossed: np.ndarray       # (CROSSINGS_KEPT, 3) step, bond, bond
 
 
 class Motion(NamedTuple):
@@ -119,8 +124,11 @@ def stay_on_envelope(x, tethered, radius):
 
 @njit(cache=True)
 def run_block(model, state, force_params, zipper_params, motion, sc_on,
-              first_step, n_steps):
+              check, first_step, n_steps):
     """Up to n_steps steps. Stops early if the event buffer is nearly full.
+
+    check: count the axis bonds passing through each other at each step
+    (crossings.py), slower; for tests.
 
     Returns (steps done, events written to state.events).
     """
@@ -143,8 +151,17 @@ def run_block(model, state, force_params, zipper_params, motion, sc_on,
                 s.x, m.sc_pairs, m.sc_dsb, m.left, m.right, s.pair_tension,
                 s.closed, s.permanent, s.pioneer, s.closed_steps,
                 zipper_params, motion.dt, first_step + n, s.events[n_events:])
+        if check:
+            s.x_before[:] = s.x
         brownian_move(s.x, s.f, motion.dt, motion.noise, m.mobility)
         stay_on_envelope(s.x, m.tethered, motion.tether_radius)
+        if check:
+            kept = s.crossings[0]
+            found = s.crossed[min(kept, len(s.crossed)):, 1:]
+            new = count_crossings(s.x_before, s.x, m.bonds, found)
+            for k in range(min(new, len(found))):
+                s.crossed[kept + k, 0] = first_step + n
+            s.crossings[0] += new
     return n_steps, n_events
 
 
@@ -206,7 +223,8 @@ class Engine:
     Inside, reduced units; what comes out is in nm, s and pN.
     """
 
-    def __init__(self, config, chains, x_nm, tethered, seed):
+    def __init__(self, config, chains, x_nm, tethered, seed,
+                 check_crossings=False):
         self.units = units = make_units(config)
         self.force_params = make_force_params(config, units)
         check_time_step(config, self.force_params)
@@ -242,7 +260,11 @@ class Engine:
             kick_left=np.zeros(len(tethered), np.int64),
             neighbours=make_neighbours(self.model.bonds, n_beads),
             events=np.zeros((EVENTS_PER_BLOCK, 3), np.int64),
+            x_before=np.zeros((n_beads, 3)),
+            crossings=np.zeros(1, np.int64),
+            crossed=np.zeros((CROSSINGS_KEPT, 3), np.int64),
         )
+        self.check_crossings = check_crossings
         self.motion = Motion(
             dt=dt,
             noise=sqrt(2 * dt),
@@ -274,7 +296,8 @@ class Engine:
         while left > 0:
             done, n_events = run_block(
                 self.model, self.state, self.force_params,
-                self.zipper_params, self.motion, sc_on, self.step, left)
+                self.zipper_params, self.motion, sc_on,
+                self.check_crossings, self.step, left)
             events.append(self.state.events[:n_events].copy())
             self.step += done
             left -= done
