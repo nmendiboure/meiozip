@@ -70,11 +70,11 @@ def test_bond_fluctuations():
     # 3D, d is a distance: P(d) ~ d^2 exp(-k (d - rest)^2 / 2 kT).
     # A small dt, since a finite step widens the spread (~10 % at 1e-4 s).
     config = copy.deepcopy(DEFAULTS)
-    config["physics"]["dt_s"] = 1e-5
+    config["physics"]["dt"] = 1e-5
     config["chromosomes"]["beads"] = [3]
     config["start"]["shape"] = "straight"
-    config["nucleus"]["radius_nm"] = 5000
-    config["axis"].update(bending_kT=0.0, repulsion_pN_nm=0.0)
+    config["nucleus"]["R"] = 5000
+    config["axis"].update(kappa=0.0, k_rep=0.0)
     config["telomeres"]["attached"] = "none"
     engine = make_engine(config)
     bonds = engine.model.bonds
@@ -84,7 +84,7 @@ def test_bond_fluctuations():
         x = engine.state.x
         stretch.append(np.linalg.norm(x[bonds[:, 1]] - x[bonds[:, 0]],
                                       axis=1) - 100)
-    k, kT = config["axis"]["spring_pN_nm"], config["physics"]["kT_pN_nm"]
+    k, kT = config["axis"]["k"], config["physics"]["kT"]
     d = np.linspace(1, 300, 3000)
     p = d ** 2 * np.exp(-k * (d - 100) ** 2 / (2 * kT))
     expected = np.sum(p * (d - 100) ** 2) / np.sum(p)
@@ -93,7 +93,7 @@ def test_bond_fluctuations():
 
 def test_same_seed_same_run():
     config = copy.deepcopy(DEFAULTS)
-    config["sc"].update(kon1_per_s=50.0, kon2_per_s=50.0)
+    config["sc"].update(kon1=50.0, kon2=50.0)
 
     def run(seed):
         engine = make_engine(config, seed)
@@ -112,8 +112,8 @@ def test_events_bigger_than_the_buffer(monkeypatch):
     import meiozip.engine as engine_module
     monkeypatch.setattr(engine_module, "EVENTS_PER_BLOCK", 30)
     config = copy.deepcopy(DEFAULTS)
-    config["sc"].update(kon1_per_s=1e3, d1_nm=1e4, d2_nm=1e4, kon2_per_s=1e3,
-                        koff_end_per_s=1e3)
+    config["sc"].update(kon1=1e3, d1=1e4, d2=1e4, kon2=1e3,
+                        koff_end=1e3)
     engine = make_engine(config)
     events, _ = engine.advance(200)
     assert len(events) > 30
@@ -123,6 +123,6 @@ def test_events_bigger_than_the_buffer(monkeypatch):
 
 def test_too_large_dt():
     config = copy.deepcopy(DEFAULTS)
-    config["physics"]["dt_s"] = 1e-3
-    with pytest.raises(ValueError, match="dt_s too large"):
+    config["physics"]["dt"] = 1e-3
+    with pytest.raises(ValueError, match="physics.dt too large"):
         make_engine(config)

@@ -21,25 +21,25 @@ chromosomes:
   beads: [30, 40]
 telomeres:
   rtm:
-    force_pN: 0.05
+    F: 0.05
 physics:
-  bead_diffusion_nm2_s: 2e5
+  D: 2e5
 """))
     assert config["chromosomes"]["beads"] == [30, 40]
-    assert config["chromosomes"]["bead_nm"] == 100     # still the default
-    assert config["telomeres"]["rtm"]["force_pN"] == 0.05
-    assert config["telomeres"]["rtm"]["rate_per_s"] == 0.5
-    assert config["physics"]["bead_diffusion_nm2_s"] == 2e5
+    assert config["chromosomes"]["b"] == 100     # still the default
+    assert config["telomeres"]["rtm"]["F"] == 0.05
+    assert config["telomeres"]["rtm"]["rate"] == 0.5
+    assert config["physics"]["D"] == 2e5
 
 
 @pytest.mark.parametrize("text, message", [
-    ("sc:\n  kon3_per_s: 1", "unknown key in the config: sc.kon3_per_s"),
+    ("sc:\n  kon3: 1", "unknown key in the config: sc.kon3"),
     ("start:\n  shape: spiral", "start.shape must be one of"),
     ("chromosomes:\n  beads: [20, 20, 20, 20]", "1 to 3 pairs"),
     ("chromosomes:\n  circular: true", "circular chromosomes have no telomeres"),
     ("dsb:\n  beads: [[0, 20]]", "pair 0 has no bead 20"),
-    ("sc:\n  d2_nm: 300", "d2_nm must not be larger"),
-    ("physics:\n  dt_s: 0", "dt_s must be > 0"),
+    ("sc:\n  d2: 300", "d2 must not be larger"),
+    ("physics:\n  dt: 0", "dt must be > 0"),
     ("telomeres:\n  mobility: 0", "mobility must be > 0 and <= 1"),
 ])
 def test_wrong_values(tmp_path, text, message):

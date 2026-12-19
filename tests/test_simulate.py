@@ -14,8 +14,8 @@ from meiozip.simulate import simulate, simulate_many
 @pytest.fixture
 def config():
     config = copy.deepcopy(DEFAULTS)
-    config["run"] = {"warmup_s": 0.01, "duration_s": 0.02, "frames": 2}
-    config["sc"].update(kon1_per_s=1e3, kon2_per_s=1e3, d1_nm=1e4, d2_nm=1e4)
+    config["run"] = {"warmup": 0.01, "duration": 0.02, "frames": 2}
+    config["sc"].update(kon1=1e3, kon2=1e3, d1=1e4, d2=1e4)
     return config
 
 
@@ -57,11 +57,11 @@ def test_finished_cells_are_kept(config, tmp_path):
 
 def test_settings_are_never_mixed(config, tmp_path):
     simulate_many(config, 1, tmp_path, workers=1)
-    config["sc"]["kon1_per_s"] = 5.0
+    config["sc"]["kon1"] = 5.0
     with pytest.raises(ValueError, match="other settings"):
         simulate_many(config, 1, tmp_path, workers=1)
 
 
 def test_failed_cells_are_returned(config, tmp_path):
-    config["physics"]["dt_s"] = 1e-2   # refused by the engine
+    config["physics"]["dt"] = 1e-2   # refused by the engine
     assert simulate_many(config, 2, tmp_path, workers=1) == [1, 2]

@@ -29,23 +29,23 @@ class ForceParams(NamedTuple):
 
 
 def make_params(config):
-    kT = config["physics"]["kT_pN_nm"]
-    bead_nm = config["chromosomes"]["bead_nm"]
+    kT = config["physics"]["kT"]
+    bead_nm = config["chromosomes"]["b"]
     # Bead centers stay half a bead inside the envelope
-    inside = config["nucleus"]["radius_nm"] - bead_nm / 2
+    inside = config["nucleus"]["R"] - bead_nm / 2
     return ForceParams(
-        bond_k=float(config["axis"]["spring_pN_nm"]),
+        bond_k=float(config["axis"]["k"]),
         bond_rest=float(bead_nm),
-        bending=float(config["axis"]["bending_kT"] * kT),
-        repulsion_k=float(config["axis"]["repulsion_pN_nm"]),
+        bending=float(config["axis"]["kappa"] * kT),
+        repulsion_k=float(config["axis"]["k_rep"]),
         diameter=float(bead_nm),
         skin=float(SKIN * bead_nm),
-        wall_k=float(config["nucleus"]["wall_spring_pN_nm"]),
+        wall_k=float(config["nucleus"]["k_wall"]),
         wall_radius=float(inside),
-        tether_k=float(config["telomeres"]["spring_pN_nm"]),
+        tether_k=float(config["telomeres"]["k"]),
         tether_radius=float(inside),
-        sc_k=float(config["sc"]["spring_pN_nm"]),
-        sc_rest=float(config["sc"]["link_nm"]),
+        sc_k=float(config["sc"]["k"]),
+        sc_rest=float(config["sc"]["l0"]),
     )
 
 

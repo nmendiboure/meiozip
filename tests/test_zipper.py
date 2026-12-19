@@ -25,9 +25,8 @@ class Line:
 
     def __init__(self, n, gap=50.0, isolated=False, **sc):
         config = copy.deepcopy(DEFAULTS)
-        config["physics"]["dt_s"] = 0.01   # as in step(): mature_s is in steps
-        config["sc"].update(kon1_per_s=0.0, kon2_per_s=0.0,
-                            koff_end_per_s=0.0, koff_inner_per_s=0.0)
+        config["physics"]["dt"] = 0.01   # as in step(): t_mature is in steps
+        config["sc"].update(kon1=0.0, kon2=0.0, koff_end=0.0, koff_in=0.0)
         config["sc"].update(sc)
         self.config = config
         self.params = make_zipper_params(config)
@@ -57,7 +56,7 @@ class Line:
 
 
 def test_pioneer_only_at_close_dsb():
-    line = Line(10, kon1_per_s=1e9)
+    line = Line(10, kon1=1e9)
     line.sc_dsb[[2, 7]] = True
     line.x[10 + 7, 1] = 500.0  # pair 7 too far apart (d1 = 200 nm)
     events = line.step(step=5)
@@ -70,7 +69,7 @@ def test_pioneer_only_at_close_dsb():
 def test_pioneer_rate_whatever_dt(dt):
     # After 1 s, a share 1 - exp(-kon1 * 1 s) of the DSB pairs is closed
     n, kon1 = 20_000, 0.7
-    line = Line(n, isolated=True, kon1_per_s=kon1)
+    line = Line(n, isolated=True, kon1=kon1)
     line.sc_dsb[:] = True
     seed_numba(1)
     for _ in range(round(1 / dt)):
@@ -79,7 +78,7 @@ def test_pioneer_rate_whatever_dt(dt):
 
 
 def test_zipping_spreads_one_pair_per_step():
-    line = Line(21, kon2_per_s=1e9)
+    line = Line(21, kon2=1e9)
     line.closed[10] = True
     for steps in range(1, 6):
         events = line.step()
@@ -89,14 +88,14 @@ def test_zipping_spreads_one_pair_per_step():
 
 
 def test_zipping_needs_d2():
-    line = Line(3, gap=180.0, kon2_per_s=1e9)  # d1 = 200 > 180 > d2 = 150
+    line = Line(3, gap=180.0, kon2=1e9)  # d1 = 200 > 180 > d2 = 150
     line.closed[1] = True
     line.step()
     assert line.closed.tolist() == [False, True, False]
 
 
 def test_only_ends_open_when_koff_inner_is_0():
-    line = Line(10, koff_end_per_s=1e9)
+    line = Line(10, koff_end=1e9)
     line.closed[:] = True
     events = line.step()
     assert np.flatnonzero(~line.closed).tolist() == [0, 9]
@@ -106,7 +105,7 @@ def test_only_ends_open_when_koff_inner_is_0():
 def test_bell_law():
     # Each isolated link stretched to tension T: koff x exp(T x / kT)
     n, koff, dt = 20_000, 1.0, 0.1
-    line = Line(n, isolated=True, koff_end_per_s=koff)
+    line = Line(n, isolated=True, koff_end=koff)
     params = line.params
     tension = 4.1   # pN
     line.x[n:, 1] = params.sc_rest + tension / params.sc_k
@@ -118,7 +117,7 @@ def test_bell_law():
 
 
 def test_pioneer_matures_then_stays():
-    line = Line(3, kon1_per_s=1e9, koff_end_per_s=1e-9, mature_s=0.03)
+    line = Line(3, kon1=1e9, koff_end=1e-9, t_mature=0.03)
     line.sc_dsb[1] = True
     line.step()                     # pioneer link
     codes = [line.step()[:, 2].tolist() for _ in range(3)]
@@ -131,7 +130,7 @@ def test_pioneer_matures_then_stays():
 
 def test_interference_slows_the_pioneer():
     n, kon1, dt = 20_000, 1.0, 0.1
-    line = Line(n, isolated=True, kon1_per_s=kon1)
+    line = Line(n, isolated=True, kon1=kon1)
     line.params = line.params._replace(interference=True, interference_x=1.0)
     line.sc_dsb[:] = True
     line.tension[:] = 4.1   # stretched axis, pN

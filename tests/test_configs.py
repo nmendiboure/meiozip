@@ -13,15 +13,15 @@ from meiozip.start import make_start
 CONFIGS = Path(__file__).parents[1] / "configs"
 
 
-def test_default_yaml_is_the_defaults_with_3_pairs():
-    config = read_config(CONFIGS / "default.yaml")
+def test_yeast_yaml_is_the_defaults_with_3_pairs():
+    config = read_config(CONFIGS / "yeast.yaml")
     config["chromosomes"]["beads"] = DEFAULTS["chromosomes"]["beads"]
     assert config == DEFAULTS
 
 
 @pytest.mark.parametrize("seed", range(1, 6))
-def test_default_chromosomes_fit_in_the_bouquet(seed):
-    config = read_config(CONFIGS / "default.yaml")
+def test_yeast_chromosomes_fit_in_the_bouquet(seed):
+    config = read_config(CONFIGS / "yeast.yaml")
     x = make_start(config, np.random.default_rng(seed))
     assert len(x) == 2 * (10 + 15 + 30)
 

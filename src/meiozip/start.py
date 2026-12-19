@@ -83,9 +83,9 @@ SHAPES = {"straight": straight, "circular": circular, "bouquet": bouquet}
 
 def make_start(config, rng):
     """(n_beads, 3) positions in nm, in the bead order of chains.py."""
-    bead_nm = config["chromosomes"]["bead_nm"]
+    bead_nm = config["chromosomes"]["b"]
     # A bead center stays half a bead inside the envelope
-    room = config["nucleus"]["radius_nm"] - bead_nm / 2
+    room = config["nucleus"]["R"] - bead_nm / 2
     shape = SHAPES[config["start"]["shape"]]
 
     placed = np.empty((0, 3))

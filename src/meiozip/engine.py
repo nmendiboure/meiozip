@@ -124,17 +124,17 @@ def check_time_step(config):
     """
     physics = config["physics"]
     springs = {
-        "axis.spring_pN_nm": config["axis"]["spring_pN_nm"],
-        "axis.repulsion_pN_nm": config["axis"]["repulsion_pN_nm"],
-        "nucleus.wall_spring_pN_nm": config["nucleus"]["wall_spring_pN_nm"],
-        "telomeres.spring_pN_nm": config["telomeres"]["spring_pN_nm"],
-        "sc.spring_pN_nm": config["sc"]["spring_pN_nm"],
+        "axis.k": config["axis"]["k"],
+        "axis.k_rep": config["axis"]["k_rep"],
+        "nucleus.k_wall": config["nucleus"]["k_wall"],
+        "telomeres.k": config["telomeres"]["k"],
+        "sc.k": config["sc"]["k"],
     }
     for name, k in springs.items():
-        share = (physics["bead_diffusion_nm2_s"] * k * physics["dt_s"]
-                 / physics["kT_pN_nm"])
+        share = (physics["D"] * k * physics["dt"]
+                 / physics["kT"])
         if share > MAX_RELAXATION:
-            raise ValueError(f"dt_s too large for {name}: D k dt / kT = "
+            raise ValueError(f"physics.dt too large for {name}: D k dt / kT = "
                              f"{share:.2f} > {MAX_RELAXATION}")
 
 
@@ -146,7 +146,7 @@ class Engine:
         seed_numba(seed)
         physics = config["physics"]
         rtm = config["telomeres"]["rtm"]
-        dt = physics["dt_s"]
+        dt = physics["dt"]
         left, right = sc_neighbours(chains)
         n_beads, n_pairs = len(x), len(chains.sc_pairs)
         mobility = np.ones(n_beads)
@@ -179,11 +179,11 @@ class Engine:
         )
         self.motion = Motion(
             dt=float(dt),
-            drift=physics["bead_diffusion_nm2_s"] / physics["kT_pN_nm"],
-            noise=sqrt(2 * physics["bead_diffusion_nm2_s"] * dt),
-            rtm_rate=float(rtm["rate_per_s"]),
-            rtm_force=float(rtm["force_pN"]),
-            rtm_steps=max(1, round(rtm["duration_s"] / dt)),
+            drift=physics["D"] / physics["kT"],
+            noise=sqrt(2 * physics["D"] * dt),
+            rtm_rate=float(rtm["rate"]),
+            rtm_force=float(rtm["F"]),
+            rtm_steps=max(1, round(rtm["tau"] / dt)),
         )
         self.force_params = make_params(config)
         self.zipper_params = make_zipper_params(config)

@@ -31,8 +31,8 @@ def start(config, seed=1):
 def test_shapes(shape, circular):
     config = config_with(shape, circular=circular)
     chains, xyz = start(config)
-    bead_nm = config["chromosomes"]["bead_nm"]
-    radius = config["nucleus"]["radius_nm"]
+    bead_nm = config["chromosomes"]["b"]
+    radius = config["nucleus"]["R"]
     assert xyz.shape == (len(chains.chain), 3)
 
     a, b = chains.bonds.T
@@ -50,7 +50,7 @@ def test_bouquet_telomeres_on_top():
     chains, xyz = start(config)
     telomeres = xyz[chains.bead_type == TELOMERE]
     distance = np.linalg.norm(telomeres, axis=1)
-    radius = config["nucleus"]["radius_nm"]
+    radius = config["nucleus"]["R"]
     # The second arm is one bead aside and may be one bead shorter
     assert distance.min() > radius - 200
     angle = np.arccos(telomeres[:, 2] / distance)

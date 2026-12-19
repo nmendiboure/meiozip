@@ -366,16 +366,16 @@ def plot_polymer(files):
     lengths = np.concatenate(lengths)
     angles = np.concatenate(angles)
     config = config_of(files[0])
-    kT = config["physics"]["kT_pN_nm"]
+    kT = config["physics"]["kT"]
 
     fig, (left, right) = plt.subplots(1, 2, figsize=(WIDTH + 0.6, 2.1))
     fig.subplots_adjust(wspace=0.35)
 
     # Bond: P(l) ~ l^2 exp(-E(l) / kT)
     # E = k/2 (l - rest)^2, plus the repulsion k_r/2 (rest - l)^2 if l < rest
-    k = config["axis"]["spring_pN_nm"]
-    k_r = config["axis"]["repulsion_pN_nm"]
-    rest = config["chromosomes"]["bead_nm"]
+    k = config["axis"]["k"]
+    k_r = config["axis"]["k_rep"]
+    rest = config["chromosomes"]["b"]
     l = np.linspace(lengths.min(), lengths.max(), 300)
     energy = k / 2 * (l - rest) ** 2 + np.where(
         l < rest, k_r / 2 * (rest - l) ** 2, 0)
@@ -388,7 +388,7 @@ def plot_polymer(files):
     left.set_yticks([])
 
     # Bending: P(theta) ~ sin(theta) exp(-kappa (1 - cos theta) / kT)
-    kappa = config["axis"]["bending_kT"] * kT
+    kappa = config["axis"]["kappa"] * kT
     theta = np.linspace(0, 180, 300)
     rad = np.radians(theta)
     expected = np.sin(rad) * np.exp(-kappa * (1 - np.cos(rad)) / kT)

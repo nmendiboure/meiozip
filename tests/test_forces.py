@@ -16,7 +16,7 @@ from meiozip.forces import (
 def small_cell(beads=6, closed=(1, 3)):
     config = copy.deepcopy(DEFAULTS)
     config["chromosomes"]["beads"] = [beads]
-    config["nucleus"]["radius_nm"] = 300  # small, so that the wall acts
+    config["nucleus"]["R"] = 300  # small, so that the wall acts
     chains = make_chains(config, np.random.default_rng(1))
     sc_closed = np.zeros(len(chains.sc_pairs), bool)
     sc_closed[list(closed)] = True
@@ -53,7 +53,7 @@ def test_force_is_minus_slope_of_energy():
 
 def test_straight_chain_at_rest_has_no_force():
     config, chains, _, _ = small_cell(beads=4, closed=())
-    config["nucleus"]["radius_nm"] = 5000
+    config["nucleus"]["R"] = 5000
     x = np.zeros((8, 3))
     x[:4, 0] = x[4:, 0] = np.arange(4) * 100.0
     x[4:, 1] = 300.0  # homolog B far from A
@@ -65,14 +65,14 @@ def test_straight_chain_at_rest_has_no_force():
 
 def test_tension_of_a_stretched_chain():
     config, chains, _, _ = small_cell(beads=4, closed=())
-    config["nucleus"]["radius_nm"] = 5000
+    config["nucleus"]["R"] = 5000
     x = np.zeros((8, 3))
     x[:4, 0] = np.arange(4) * 110.0   # A stretched by 10 nm per bond
     x[4:, 0] = np.arange(4) * 90.0    # B squeezed by 10 nm per bond
     x[4:, 1] = 300.0
     _, f, tension = forces(x, config, chains, np.zeros(4, bool),
                            np.zeros(0, np.int64))
-    k = config["axis"]["spring_pN_nm"]
+    k = config["axis"]["k"]
     np.testing.assert_allclose(tension[:3], k * 10)
     np.testing.assert_allclose(tension[3:], -k * 10)
     # Inner forces only: they add up to zero
@@ -81,7 +81,7 @@ def test_tension_of_a_stretched_chain():
 
 def test_wall_and_tether_pull_inward():
     config, chains, sc_closed, tethered = small_cell()
-    inside = config["nucleus"]["radius_nm"] - config["chromosomes"]["bead_nm"] / 2
+    inside = config["nucleus"]["R"] - config["chromosomes"]["b"] / 2
     x = np.zeros((12, 3))
     x[:, 0] = np.linspace(-200, 200, 12)
     x[0] = [0, 0, inside + 50]          # tethered telomere, too far out

@@ -11,11 +11,11 @@ CONFIG = """
 chromosomes:
   beads: [6, 8]
 sc:
-  kon1_per_s: 100.0
-  d1_nm: 2000
+  kon1: 100.0
+  d1: 2000
 run:
-  warmup_s: 0.01
-  duration_s: 0.2
+  warmup: 0.01
+  duration: 0.2
   frames: 20
 output:
   gsd: false

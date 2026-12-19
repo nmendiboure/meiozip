@@ -6,8 +6,8 @@ from meiozip.cli import main
 
 CONFIG = """
 run:
-  warmup_s: 0.01
-  duration_s: 0.02
+  warmup: 0.01
+  duration: 0.02
   frames: 2
 output:
   gsd: false

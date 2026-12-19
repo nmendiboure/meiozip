@@ -57,9 +57,9 @@ def create_h5(path, config, seed, chains, tethered):
         "config": yaml.safe_dump(config, sort_keys=False),
         "type_names": TYPE_NAMES,
         "event_names": EVENT_NAMES,
-        "bead_nm": config["chromosomes"]["bead_nm"],
-        "radius_nm": config["nucleus"]["radius_nm"],
-        "dt_s": config["physics"]["dt_s"],
+        "bead_nm": config["chromosomes"]["b"],
+        "radius_nm": config["nucleus"]["R"],
+        "dt_s": config["physics"]["dt"],
         "circular": chains.circular,
     })
     return file

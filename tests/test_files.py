@@ -19,7 +19,7 @@ from meiozip.telomeres import attached_telomeres
 def test_write_read_and_export(tmp_path):
     config = copy.deepcopy(DEFAULTS)
     config["run"]["frames"] = 3
-    config["sc"].update(kon1_per_s=1e3, kon2_per_s=1e3, d1_nm=1e4, d2_nm=1e4)
+    config["sc"].update(kon1=1e3, kon2=1e3, d1=1e4, d2=1e4)
     rng = np.random.default_rng(1)
     chains = make_chains(config, rng)
     x = make_start(config, rng)
@@ -45,7 +45,7 @@ def test_write_read_and_export(tmp_path):
         assert np.array_equal(file["events"][:], np.concatenate(all_events))
         assert len(file["events"]) > 0
         np.testing.assert_allclose(file["time_s"][:], np.array([20, 40, 60])
-                                   * config["physics"]["dt_s"])
+                                   * config["physics"]["dt"])
         assert np.array_equal(file["bonds"][:], chains.bonds)
         assert file.attrs["seed"] == 7
 
@@ -54,7 +54,7 @@ def test_write_read_and_export(tmp_path):
     with gsd.hoomd.open(gsd_path) as frames:
         assert len(frames) == 3
         last = frames[2]
-        bead_nm = config["chromosomes"]["bead_nm"]
+        bead_nm = config["chromosomes"]["b"]
         np.testing.assert_allclose(last.particles.position, last_x / bead_nm,
                                    rtol=1e-6)
         assert np.all(last.particles.diameter < 1)   # bonds show between

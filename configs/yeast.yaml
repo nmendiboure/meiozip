@@ -1,0 +1,64 @@
+# Three homolog pairs of budding yeast in meiotic prophase.
+# What each name means, its unit and where its value comes from:
+# see the README (Parameters, Calibration).
+
+physics:
+  kT: 4.1
+  D: 2.5e4
+  dt: 4.0e-4
+
+nucleus:
+  R: 1000
+  k_wall: 0.1
+
+chromosomes:
+  beads: [10, 15, 30]
+  b: 100
+  circular: false
+
+start:
+  shape: bouquet            # straight | circular | bouquet
+
+axis:
+  k: 0.04
+  kappa: 2.0
+  k_rep: 0.1
+
+telomeres:
+  attached: both            # both | one | none
+  k: 0.1
+  mobility: 0.035
+  rtm:
+    rate: 0.5
+    F: 2.5
+    tau: 1.0
+
+dsb:
+  per_pair: 1
+  beads: []                 # or chosen: [[pair, bead], ...], from 0
+
+sc:
+  l0: 100
+  k: 0.04
+  d1: 200
+  kon1: 0.1
+  d2: 150
+  kon2: 0.05
+  bonus: 1.0
+  koff_end: 0.01
+  koff_in: 0.0
+  x: 1.0
+  t_mature: null            # null = never
+
+interference:
+  enabled: false
+  x: 1.0
+
+run:
+  warmup: 10.0
+  duration: 100.0
+  frames: 1000
+
+output:
+  gsd: true
+  mesh: false

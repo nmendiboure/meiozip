@@ -1,8 +1,8 @@
 """Simulate cells, from the config to the result files.
 
 One seed = one cell = one HDF5 file. A run has two parts:
-- warmup (warmup_s): the chromosomes move, the SC stays off, nothing saved
-- run (duration_s): the SC is on, `frames` frames are saved; time 0 is
+- warmup (run.warmup): the chromosomes move, the SC stays off, nothing saved
+- run (run.duration): the SC is on, `frames` frames are saved; time 0 is
   the end of the warmup
 """
 
@@ -24,7 +24,7 @@ from meiozip.telomeres import attached_telomeres
 
 def sphere_path(folder, config):
     """The sphere of a nucleus of radius 1000 nm: sphere_r1000nm.obj."""
-    return folder / f"sphere_r{config['nucleus']['radius_nm']}nm.obj"
+    return folder / f"sphere_r{config['nucleus']['R']}nm.obj"
 
 
 def simulate(config, seed, output, verbose=True):
@@ -35,11 +35,11 @@ def simulate(config, seed, output, verbose=True):
     tethered = attached_telomeres(chains, config["telomeres"]["attached"], rng)
     engine = Engine(config, chains, x, tethered, seed)
 
-    dt = config["physics"]["dt_s"]
+    dt = config["physics"]["dt"]
     run = config["run"]
-    warmup_steps = round(run["warmup_s"] / dt)
+    warmup_steps = round(run["warmup"] / dt)
     n_frames = run["frames"]
-    steps_per_frame = max(1, round(run["duration_s"] / dt / n_frames))
+    steps_per_frame = max(1, round(run["duration"] / dt / n_frames))
     if verbose:
         print(f"Cell {seed}: {len(x)} beads, {chains.sc_dsb.sum()} DSBs, "
               f"{warmup_steps + n_frames * steps_per_frame} steps")
@@ -68,8 +68,8 @@ def simulate(config, seed, output, verbose=True):
     if config["output"]["mesh"] and not sphere_path(output.parent,
                                                     config).exists():
         # In beads, like the GSD
-        make_sphere(config["nucleus"]["radius_nm"]
-                    / config["chromosomes"]["bead_nm"],
+        make_sphere(config["nucleus"]["R"]
+                    / config["chromosomes"]["b"],
                     sphere_path(output.parent, config))
 
 

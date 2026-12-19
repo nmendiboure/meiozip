@@ -3,10 +3,10 @@
 An SC pair (bead i of A, bead i of B) is open or closed. Each step:
 - an open DSB pair closer than d1 closes at rate kon1: a pioneer link
 - an open pair next to a closed one, closer than d2, closes at rate kon2
-  (x gap_bonus if both neighbours are closed: it fills a gap)
+  (x sc.bonus if both neighbours are closed: it fills a gap)
 - a closed pair opens at rate koff_end at the end of a closed stretch,
-  koff_inner inside it; the tension of its link speeds this up (Bell)
-- a pioneer link closed for mature_s becomes permanent
+  koff_in inside it; the tension of its link speeds this up (Bell)
+- a pioneer link closed for t_mature becomes permanent
 Every rate k becomes a chance p = 1 - exp(-k dt) for this step. All
 pairs are decided from the state at the start of the step, so the
 order of the loop does not matter.
@@ -43,23 +43,23 @@ class ZipperParams(NamedTuple):
 
 def make_zipper_params(config):
     sc = config["sc"]
-    dt = config["physics"]["dt_s"]
-    mature = -1 if sc["mature_s"] is None else round(sc["mature_s"] / dt)
+    dt = config["physics"]["dt"]
+    mature = -1 if sc["t_mature"] is None else round(sc["t_mature"] / dt)
     return ZipperParams(
-        kT=float(config["physics"]["kT_pN_nm"]),
-        d1=float(sc["d1_nm"]),
-        kon1=float(sc["kon1_per_s"]),
-        d2=float(sc["d2_nm"]),
-        kon2=float(sc["kon2_per_s"]),
-        gap_bonus=float(sc["gap_bonus"]),
-        koff_end=float(sc["koff_end_per_s"]),
-        koff_inner=float(sc["koff_inner_per_s"]),
-        bell_x=float(sc["bell_x_nm"]),
-        sc_k=float(sc["spring_pN_nm"]),
-        sc_rest=float(sc["link_nm"]),
+        kT=float(config["physics"]["kT"]),
+        d1=float(sc["d1"]),
+        kon1=float(sc["kon1"]),
+        d2=float(sc["d2"]),
+        kon2=float(sc["kon2"]),
+        gap_bonus=float(sc["bonus"]),
+        koff_end=float(sc["koff_end"]),
+        koff_inner=float(sc["koff_in"]),
+        bell_x=float(sc["x"]),
+        sc_k=float(sc["k"]),
+        sc_rest=float(sc["l0"]),
         mature_steps=int(mature),
         interference=bool(config["interference"]["enabled"]),
-        interference_x=float(config["interference"]["bell_x_nm"]),
+        interference_x=float(config["interference"]["x"]),
     )
 
 
