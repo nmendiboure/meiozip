@@ -1,0 +1,67 @@
+"""Cells simulated alone or in parallel are the same, and kept."""
+
+import copy
+
+import h5py
+import numpy as np
+import pytest
+
+from meiozip.config import DEFAULTS
+from meiozip.files import cell_path
+from meiozip.simulate import simulate, simulate_many
+
+
+@pytest.fixture
+def config():
+    config = copy.deepcopy(DEFAULTS)
+    config["run"] = {"warmup_s": 0.01, "duration_s": 0.02, "frames": 2}
+    config["sc"].update(kon1_per_s=1e3, kon2_per_s=1e3, d1_nm=1e4, d2_nm=1e4)
+    return config
+
+
+def read(path):
+    with h5py.File(path) as file:
+        return file["positions"][:], file["events"][:], file["time_s"][:]
+
+
+def test_one_cell(config, tmp_path):
+    path = tmp_path / "cell.h5"
+    simulate(config, 1, path, verbose=False)
+    positions, events, time_s = read(path)
+    assert positions.shape == (2, 40, 3)
+    np.testing.assert_allclose(time_s, [0.01, 0.02])
+    assert len(events) > 0
+    # Event steps start at 0 when the SC is switched on
+    assert 0 <= events[:, 0].min() and events[:, 0].max() < 200
+    assert path.with_suffix(".gsd").exists()
+    assert not path.with_suffix(".part").exists()
+
+
+def test_parallel_gives_the_same_cells(config, tmp_path):
+    assert simulate_many(config, 3, tmp_path, workers=2) == []
+    for seed in (1, 2, 3):
+        alone = tmp_path / "alone.h5"
+        simulate(config, seed, alone, verbose=False)
+        for a, b in zip(read(alone), read(cell_path(tmp_path, seed))):
+            assert np.array_equal(a, b)
+
+
+def test_finished_cells_are_kept(config, tmp_path):
+    simulate_many(config, 1, tmp_path, workers=1)
+    first = cell_path(tmp_path, 1)
+    date = first.stat().st_mtime_ns
+    simulate_many(config, 2, tmp_path, workers=1)
+    assert first.stat().st_mtime_ns == date
+    assert cell_path(tmp_path, 2).exists()
+
+
+def test_settings_are_never_mixed(config, tmp_path):
+    simulate_many(config, 1, tmp_path, workers=1)
+    config["sc"]["kon1_per_s"] = 5.0
+    with pytest.raises(ValueError, match="other settings"):
+        simulate_many(config, 1, tmp_path, workers=1)
+
+
+def test_failed_cells_are_returned(config, tmp_path):
+    config["physics"]["dt_s"] = 1e-2   # refused by the engine
+    assert simulate_many(config, 2, tmp_path, workers=1) == [1, 2]
