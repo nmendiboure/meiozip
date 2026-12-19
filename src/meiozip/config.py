@@ -53,6 +53,7 @@ DEFAULTS = {
         "link_nm": 100,                  # rest length of a closed pair
         "spring_pN_nm": 0.04,
         "d1_nm": 200,                    # pioneer link: DSB pair closer than this
+        # ~20 % of loci paired after 2 h (Lee et al., 2012, PLoS Genet)
         "kon1_per_s": 0.1,
         "d2_nm": 150,                    # zippering: next to a closed pair
         # SC growth ~67 nm/min (Pollard et al., 2023, Front Cell Dev Biol)

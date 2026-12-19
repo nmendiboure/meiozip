@@ -4,7 +4,7 @@
 # - locus MSD: Herbert et al., 2017, EMBO J
 # - telomere motion with and without RPMs: Lee et al., 2012, PLoS Genet
 # - SC growth: Pollard et al., 2023, Front Cell Dev Biol
-# kon1 is still a guess.
+# - pairing (loci < 200 nm): Lee et al., 2012, PLoS Genet (kon1, rough)
 
 physics:
   kT_pN_nm: 4.1             # thermal energy at 300 K
@@ -48,7 +48,7 @@ sc:
   link_nm: 100              # rest length of a closed SC pair
   spring_pN_nm: 0.04
   d1_nm: 200                # pioneer link: DSB pair closer than this
-  kon1_per_s: 0.1
+  kon1_per_s: 0.1           # ~20 % of loci paired after 2 h (Lee et al.)
   d2_nm: 150                # zippering: next to a closed pair
   kon2_per_s: 0.05          # SC growth ~67 nm/min (Pollard et al.)
   gap_bonus: 1.0            # kon2 x this if both neighbours are closed
