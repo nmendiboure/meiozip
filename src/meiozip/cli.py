@@ -1,4 +1,5 @@
-"""The `meiozip` command: `run` simulates one cell, `batch` many cells.
+"""The `meiozip` command: `run` simulates one cell, `batch` many cells,
+`plot` draws the figures of a folder of cells.
 
 Each command is two functions: `run(args)` does the work, `add_run(commands)`
 declares its options.
@@ -10,6 +11,7 @@ import sys
 from pathlib import Path
 
 from meiozip.config import read_config
+from meiozip.plots import plot_folder
 from meiozip.files import cell_path
 from meiozip.simulate import simulate, simulate_many
 
@@ -74,13 +76,26 @@ def add_batch(commands):
     cmd.set_defaults(function=batch)
 
 
+def plot(args):
+    written = plot_folder(args.folder, args.seed)
+    print(f"Saved in {written[0].parent}")
+
+
+def add_plot(commands):
+    cmd = commands.add_parser("plot", help="draw the figures of a folder")
+    cmd.add_argument("folder", type=Path, help="folder of cell_*.h5")
+    cmd.add_argument("-s", "--seed", type=int,
+                     help="cell shown in the maps (default: the first)")
+    cmd.set_defaults(function=plot)
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(
         prog="meiozip",
         description="Brownian dynamics of yeast homologs zipped by the "
         "synaptonemal complex")
     commands = parser.add_subparsers(required=True)
-    for add_command in (add_run, add_batch):
+    for add_command in (add_run, add_batch, add_plot):
         add_command(commands)
     args = parser.parse_args(argv)
     try:
