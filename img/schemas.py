@@ -1,4 +1,4 @@
-"""Draw the small schemas of the README into img/*.svg.
+"""Draw the small schemas of the docs into img/*.svg.
 Run from the repository root: python img/schemas.py
 
 Lengths are in beads: 1 = b = 100 nm. Beads are drawn smaller than
@@ -267,3 +267,26 @@ ax.text(2.5, -0.45, "first link", ha="center", fontsize=9.5, color=ORANGE)
 note(ax, "red: axis tension. With interference on, each DSB has\n"
      "kon1 × exp(−T x / kT), T = axis tension around it", xy=(0.5, -0.08))
 save(fig, "seat_belt")
+
+
+# 6. Topo II: a gate lets one bead pass through another
+fig, axes = plt.subplots(1, 4, figsize=(10, 2.6))
+R_TRUE = 0.5   # beads at their real size here: the overlap is the point
+steps = (("Contact", 1.1, False, "closer than 112 nm\nWCA on"),
+         ("Gate opens", 0.2, True, "rate topo.rate\nWCA off for this pair"),
+         ("Passes through", -1.05, True, "the gate stays open\nwhile they touch"),
+         ("Gate closes", -1.3, False, "112 nm apart or more\nWCA back on"))
+for ax, (title, y, gate, text) in zip(axes, steps):
+    panel(ax, (-1.6, 1.6), (-2.0, 2.1), title)
+    for x in (-1.0, 0.0, 1.0):          # axis B, across
+        bead(ax, (x, 0), INK, r=R_TRUE, face=LIGHT, z=2, lw=1)
+    line(ax, (-1.6, 0), (1.6, 0), INK, lw=2, z=1)
+    line(ax, (0, 2.1), (0, y), BLUE, lw=2, z=1)   # axis A, from above
+    bead(ax, (0, y), BLUE, r=R_TRUE, face=BLUE, z=4, lw=1,
+         alpha=0.55 if gate else 0.9)
+    if gate:                            # the two beads of the gate
+        for centre in ((0, 0), (0, y)):
+            ax.add_patch(Circle(centre, R_TRUE + 0.06, fc="none", ec=ORANGE,
+                                lw=1.6, ls="--", zorder=5))
+    note(ax, text)
+save(fig, "topo")
