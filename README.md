@@ -62,9 +62,22 @@ an SC pair, and an SC pair is either open or closed.
 
 ![The SC zipper: pioneer link, zippering, unzipping, Bell law](img/zipper.svg)
 
-A run starts with a warmup, during which the SC is off. In a bouquet
-start, the attached telomeres are held still and get no RTM kick, so the
-chromosomes relax hanging from them. At time 0 everything is let go: the
+A chromosome starts as a random walk between its two telomeres, both
+on the envelope: each bead one bead from the one before, in a random
+direction, inside the nucleus and overlapping no other bead. In a
+`walk` start the two telomeres are anywhere, √(n − 1) beads apart (the
+mean distance between the ends of a random chain of n beads, so the
+chain starts neither stretched nor folded up). In a `bouquet` start
+every telomere is in a cap of 30° at the top of the envelope: in yeast,
+telomeres disperse over the envelope when meiosis starts, then gather
+near the spindle pole body, the bouquet, before dispersing again
+(Trelles-Sticken et al., 1999, J Cell Sci). The bouquet itself plays at
+most a minor role in pairing compared with the RTM (Lee et al., 2012,
+PLoS Genet).
+
+A run starts with a warmup, during which the SC is off. The attached
+telomeres are held still and get no RTM kick, so the chromosomes relax
+hanging from them. At time 0 everything is let go: the
 telomeres slide, RTM starts and the SC is switched on. The warmup is
 saved too, apart from the run (see Outputs).
 
@@ -189,7 +202,10 @@ A bead has at most one gate at a time.
 
 There is one parameter: how long a gate stays open is not chosen, it is
 the time the two beads take to drift apart, about τ. `topo.rate` = 0
-(the default) means no Topo II. With `check_crossings`, the crossings
+(the default) means no Topo II. `yeast.yaml` uses 1/s: in 8 cells of
+1 h, it is enough to undo the windings left by the RTM (telomere
+spread 65° instead of 29°, chromosome centres at 0.48 R instead of
+0.71 R); 10 and 100/s give about the same. With `check_crossings`, the crossings
 through a gate are counted apart, as passages (`state.passages`): all
 the others are still errors.
 
@@ -307,7 +323,7 @@ The tables below say what each one means.
 
 | Name | What | Unit | yeast.yaml |
 |---|---|---|---|
-| `shape` | `straight`, `circular` or `bouquet` (telomeres at the top, chromosomes hanging down). Attached telomeres need `bouquet`, the only start with them on the envelope | | bouquet |
+| `shape` | `walk` (telomeres anywhere on the envelope), `bouquet` (all telomeres in a cap at the top) or `circular` (rings, no telomeres). Attached telomeres need `walk` or `bouquet` | | bouquet |
 
 **axis**
 
@@ -361,7 +377,7 @@ The tables below say what each one means.
 
 | Name | What | Unit | yeast.yaml |
 |---|---|---|---|
-| `rate` | Topo II gate openings per contact between two beads; 0 = no Topo II | 1/s | 0.0 |
+| `rate` | Topo II gate openings per contact between two beads; 0 = no Topo II | 1/s | 1.0 |
 
 **run**
 
@@ -395,10 +411,13 @@ These fits were made with the previous engine (harmonic bonds and soft
 beads). The Kremer–Grest engine moves the chains differently, so they
 have to be checked again.
 
-The warmup of 30 s comes from the relaxation of the chromosomes in a
-held bouquet: their radius of gyration settles in 2–4 s for 10 and 15
-beads, and in about 20 s for 30 beads (measured with the earlier
-chains of 10, 15 and 30 beads).
+The warmup of 30 s comes from the relaxation of the chromosomes with
+their telomeres held (20 cells for each start, `yeast.yaml`). The
+radius of gyration starts at 80–85 % of its plateau (270 nm for 22
+beads, 330 nm for 30) and is within 5 % of it after 5 s for 22 beads
+and 10 s for 30, for both `walk` and `bouquet`. 30 s leaves room for
+longer chains and costs less than 1 % of a 1 h run. None of the 40
+cells stopped or crossed in 120 s of warmup and 30 s of run.
 
 One thing does not match yet. In the model, pairing and SC growth level
 off after about 15 min, whereas real cells keep pairing for hours.

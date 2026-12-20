@@ -15,7 +15,7 @@ from meiozip.simulate import simulate, simulate_many
 def config():
     config = copy.deepcopy(DEFAULTS)
     config["run"] = {"warmup": 0.01, "duration": 0.02, "frames": 2}
-    config["sc"].update(kon1=1e3, kon2=1e3, d1=1e4, d2=1e4)
+    config["sc"].update(kon1=1e3, kon2=1e3, d1=500, d2=500)
     return config
 
 

@@ -110,7 +110,7 @@ def test_bond_length_follows_boltzmann(integrator, widest):
     config = copy.deepcopy(DEFAULTS)
     config["physics"]["integrator"] = integrator
     config["chromosomes"]["beads"] = [3]
-    config["start"]["shape"] = "straight"
+    config["start"]["shape"] = "walk"
     config["nucleus"]["R"] = 5000
     config["axis"]["kappa"] = 0.0
     config["telomeres"]["attached"] = "none"

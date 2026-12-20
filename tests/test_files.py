@@ -19,7 +19,7 @@ from meiozip.telomeres import attached_telomeres
 def test_write_read_and_export(tmp_path):
     config = copy.deepcopy(DEFAULTS)
     config["run"]["frames"] = 3
-    config["sc"].update(kon1=1e3, kon2=1e3, d1=1e4, d2=1e4)
+    config["sc"].update(kon1=1e3, kon2=1e3, d1=500, d2=500)
     rng = np.random.default_rng(1)
     chains = make_chains(config, rng)
     x = make_start(config, rng)

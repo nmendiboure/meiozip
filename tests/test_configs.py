@@ -13,9 +13,10 @@ from meiozip.start import make_start
 CONFIGS = Path(__file__).parents[1] / "configs"
 
 
-def test_yeast_yaml_is_the_defaults_with_2_pairs():
+def test_yeast_yaml_is_the_defaults_with_2_pairs_and_topo():
     config = read_config(CONFIGS / "yeast.yaml")
     config["chromosomes"]["beads"] = DEFAULTS["chromosomes"]["beads"]
+    config["topo"]["rate"] = DEFAULTS["topo"]["rate"]
     assert config == DEFAULTS
 
 

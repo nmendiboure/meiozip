@@ -20,7 +20,7 @@ chromosomes:
   circular: false           # ring chromosomes, no telomeres
 
 start:
-  shape: bouquet            # start shape: straight | circular | bouquet
+  shape: bouquet            # start shape: walk | bouquet | circular
 
 axis:
   k: 30.0                   # FENE bond stiffness (kT / sigma^2)
@@ -53,7 +53,7 @@ sc:
   t_mature: null            # pioneer becomes permanent after (s); null = never
 
 topo:
-  rate: 0.0                 # Topo II openings per contact (1/s)
+  rate: 1.0                 # Topo II openings per contact (1/s)
 
 interference:
   enabled: false            # axis tension changes kon1

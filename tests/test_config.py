@@ -42,7 +42,7 @@ units:
     ("physics:\n  dt: 0", "dt must be > 0"),
     ("units:\n  b: -1", "units.b must be > 0"),
     ("axis:\n  R0: 1.5", "chains could cross"),
-    ("start:\n  shape: straight", "attached telomeres start on the"),
+    ("start:\n  shape: circular", "attached telomeres start on the"),
     ("telomeres:\n  mobility: 0", "mobility must be > 0 and <= 1"),
 ])
 def test_wrong_values(tmp_path, text, message):

@@ -62,7 +62,7 @@ def test_chains_pass_only_through_gates():
     # A yeast cell with a high Topo II rate: chains pass through each
     # other, and every crossing goes through an open gate
     config = read_config(YEAST)
-    config["topo"]["rate"] = 20.0
+    config["topo"]["rate"] = 100.0
     rng = np.random.default_rng(1)
     chains = make_chains(config, rng)
     x = make_start(config, rng)
@@ -70,7 +70,7 @@ def test_chains_pass_only_through_gates():
                                   rng)
     engine = Engine(config, chains, x, tethered, 1, check_crossings=True)
     dt_s = make_units(config).seconds(config["physics"]["dt"])
-    engine.advance(round(5.0 / dt_s))
+    engine.advance(round(20.0 / dt_s))
     assert engine.state.gates[0] > 0
     assert engine.state.passages[0] > 0
     assert engine.state.crossings[0] == 0

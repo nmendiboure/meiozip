@@ -1,4 +1,4 @@
-"""Start positions: bonds at rest length, inside the nucleus, no overlap."""
+"""Start positions: bonds one bead long, inside the nucleus, no overlap."""
 
 import copy
 
@@ -10,11 +10,13 @@ from meiozip.config import DEFAULTS
 from meiozip.start import BOUQUET_ANGLE, MIN_GAP, make_start
 
 
-def config_with(shape, beads=(12, 10, 8), circular=False):
+def config_with(shape, beads=(22, 30), circular=False):
     config = copy.deepcopy(DEFAULTS)
     config["start"]["shape"] = shape
     config["chromosomes"]["beads"] = list(beads)
     config["chromosomes"]["circular"] = circular
+    if circular:
+        config["telomeres"]["attached"] = "none"
     return config
 
 
@@ -25,60 +27,67 @@ def start(config, seed=1):
 
 
 @pytest.mark.parametrize("shape, circular", [
-    ("straight", False), ("circular", False), ("circular", True),
-    ("bouquet", False),
+    ("walk", False), ("bouquet", False), ("circular", False),
+    ("circular", True),
 ])
-def test_shapes(shape, circular):
+@pytest.mark.parametrize("seed", range(1, 6))
+def test_shapes(shape, circular, seed):
     config = config_with(shape, circular=circular)
-    chains, xyz = start(config)
+    chains, xyz = start(config, seed)
     bead_nm = config["units"]["b"]
-    radius = config["nucleus"]["R"]
     assert xyz.shape == (len(chains.chain), 3)
 
     a, b = chains.bonds.T
-    # The bouquet moves its second telomere by up to ~5 nm
-    rtol = 0.06 if shape == "bouquet" else 1e-7
     np.testing.assert_allclose(np.linalg.norm(xyz[a] - xyz[b], axis=1),
-                               bead_nm, rtol=rtol)
-    room = radius - bead_nm / 2
+                               bead_nm, rtol=1e-9)
+    room = config["nucleus"]["R"] - bead_nm / 2
     assert np.linalg.norm(xyz, axis=1).max() <= room * (1 + 1e-12)
 
+    # No two beads overlap, bonded ones aside, in a chromosome or not
     gaps = np.linalg.norm(xyz[:, None] - xyz[None], axis=2)
-    other_chain = chains.chain[:, None] != chains.chain[None]
-    assert gaps[other_chain].min() >= MIN_GAP * bead_nm
+    bonded = np.eye(len(xyz), dtype=bool)
+    bonded[a, b] = bonded[b, a] = True
+    assert gaps[~bonded].min() >= MIN_GAP * bead_nm * (1 - 1e-9)
 
 
-def test_bouquet_telomeres_on_top():
+def telomeres(config, seed=1):
+    chains, xyz = start(config, seed)
+    ends = xyz[chains.bead_type == TELOMERE]
+    return chains, ends
+
+
+@pytest.mark.parametrize("shape", ["walk", "bouquet"])
+def test_telomeres_on_the_engine_sphere(shape):
+    config = config_with(shape)
+    _, ends = telomeres(config)
+    np.testing.assert_allclose(np.linalg.norm(ends, axis=1),
+                               config["nucleus"]["R"] - config["units"]["b"] / 2)
+
+
+def test_walk_telomeres_as_far_apart_as_a_random_chain():
+    # sqrt(n - 1) bonds apart: neither stretched nor folded up
+    config = config_with("walk")
+    _, ends = telomeres(config)
+    apart = np.linalg.norm(ends[1::2] - ends[::2], axis=1)
+    beads = np.repeat(config["chromosomes"]["beads"], 2)
+    np.testing.assert_allclose(apart, np.sqrt(beads - 1) * config["units"]["b"])
+
+
+def test_bouquet_telomeres_in_the_cap():
     config = config_with("bouquet")
-    chains, xyz = start(config)
-    telomeres = xyz[chains.bead_type == TELOMERE]
-    distance = np.linalg.norm(telomeres, axis=1)
-    radius = config["nucleus"]["R"]
-    # Both on the sphere where the engine holds them, R - b / 2
-    np.testing.assert_allclose(distance, radius - config["units"]["b"] / 2)
-    angle = np.arccos(telomeres[:, 2] / distance)
-    assert angle.max() < BOUQUET_ANGLE + 0.2
+    _, ends = telomeres(config)
+    tilt = np.arccos(ends[:, 2] / np.linalg.norm(ends, axis=1))
+    assert tilt.max() <= BOUQUET_ANGLE + 1e-9
 
 
 def test_same_seed_same_start():
-    config = config_with("straight")
+    config = config_with("walk")
     assert np.array_equal(start(config)[1], start(config)[1])
     assert not np.array_equal(start(config)[1], start(config, seed=2)[1])
 
 
-def test_too_long():
-    with pytest.raises(ValueError, match="too long"):
-        start(config_with("straight", beads=(30,)))
-
-
-@pytest.mark.parametrize("beads", [(15,), (16,)])
-def test_bouquet_odd_and_even(beads):
-    # Odd: the middle bead closes the hairpin; all bonds still ~1 bead
-    config = config_with("bouquet", beads=beads)
-    chains, xyz = start(config)
-    a, b = chains.bonds.T
-    np.testing.assert_allclose(np.linalg.norm(xyz[a] - xyz[b], axis=1),
-                               config["units"]["b"], rtol=0.06)
-    telomeres = xyz[chains.bead_type == TELOMERE]
-    np.testing.assert_allclose(np.linalg.norm(telomeres, axis=1),
-                               config["nucleus"]["R"] - 50)
+def test_no_room():
+    config = config_with("walk", beads=(30, 30, 30))
+    config["nucleus"]["R"] = 300
+    with pytest.raises(RuntimeError, match="no room"):
+        start(config)

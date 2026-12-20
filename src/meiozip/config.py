@@ -82,7 +82,7 @@ DEFAULTS = {
 
 CHOICES = {
     ("physics", "integrator"): ("euler", "leimkuhler_matthews"),
-    ("start", "shape"): ("straight", "circular", "bouquet"),
+    ("start", "shape"): ("walk", "circular", "bouquet"),
     ("telomeres", "attached"): ("both", "one", "none"),
 }
 
@@ -122,12 +122,12 @@ def check(config):
         raise ValueError("circular chromosomes start as rings: "
                          "set start.shape to circular")
     # Attached telomeres are held on the envelope from the first step:
-    # only the bouquet starts them there
+    # walk and bouquet start them there, a ring has none
     if (config["telomeres"]["attached"] != "none"
-            and config["start"]["shape"] != "bouquet"):
+            and config["start"]["shape"] == "circular"):
         raise ValueError("attached telomeres start on the envelope: set "
-                         "start.shape to bouquet or telomeres.attached "
-                         "to none")
+                         "start.shape to walk or bouquet, or "
+                         "telomeres.attached to none")
 
     for pair, bead in config["dsb"]["beads"]:
         if not 0 <= pair < len(chromosomes["beads"]):
