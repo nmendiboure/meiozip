@@ -15,6 +15,7 @@ from meiozip.units import make_units
 
 YEAST = Path(__file__).parent.parent / "configs" / "yeast.yaml"
 NO_BONDS = np.zeros((0, 2), np.int64)
+NO_PARTNER = np.full(4, -1, np.int64)
 
 
 def free_beads(x):
@@ -39,7 +40,7 @@ def test_gates_open_on_contact_only_and_close_apart():
     # 0, 1 and 2 touch each other, 3 is far away
     x = np.array([[0.0, 0, 0], [1.0, 0, 0], [0.5, 0.9, 0], [5.0, 0, 0]])
     neighbours = free_beads(x)
-    assert update_gates(x, neighbours, 1.0) == 1   # one gate per bead
+    assert update_gates(x, neighbours, NO_PARTNER, 1.0) == 1   # one per bead
     gate = neighbours.gate
     open_pair = {i for i in range(3) if gate[i] >= 0}
     assert len(open_pair) == 2 and gate[3] == -1
@@ -47,14 +48,23 @@ def test_gates_open_on_contact_only_and_close_apart():
     assert gate[i] == j and gate[j] == i
     x[j] += 3.0                                    # out of reach
     update_neighbours(x, neighbours)
-    update_gates(x, neighbours, 0.0)               # closes, opens none
+    update_gates(x, neighbours, NO_PARTNER, 0.0)   # closes, opens none
     assert (gate == -1).all()
 
 
 def test_no_gate_without_topo():
     x = np.array([[0.0, 0, 0], [1.0, 0, 0]])
     neighbours = free_beads(x)
-    assert update_gates(x, neighbours, 0.0) == 0
+    assert update_gates(x, neighbours, NO_PARTNER, 0.0) == 0
+    assert (neighbours.gate == -1).all()
+
+
+def test_no_gate_inside_an_sc_pair():
+    # 0 and 1 face each other in an SC pair: they touch but never open a gate
+    x = np.array([[0.0, 0, 0], [1.0, 0, 0]])
+    neighbours = free_beads(x)
+    partner = np.array([1, 0], np.int64)
+    assert update_gates(x, neighbours, partner, 1.0) == 0
     assert (neighbours.gate == -1).all()
 
 

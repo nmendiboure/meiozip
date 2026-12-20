@@ -61,6 +61,7 @@ class Model(NamedTuple):
     held: np.ndarray        # the same, 0 for attached telomeres: held still
     sc_pairs: np.ndarray
     sc_dsb: np.ndarray
+    partner: np.ndarray     # the bead facing each bead in its SC pair
     left: np.ndarray        # SC pair on the left, -1 if none
     right: np.ndarray
 
@@ -200,7 +201,8 @@ def run_block(model, state, force_params, zipper_params, motion, sc_on,
                     motion.dt, s.f)
         s.tension_sum[:] += s.tension
         if motion.topo_open > 0.0:
-            s.gates[0] += update_gates(s.x, s.neighbours, motion.topo_open)
+            s.gates[0] += update_gates(s.x, s.neighbours, m.partner,
+                                       motion.topo_open)
         if sc_on:
             if zipper_params.interference:
                 pair_axis_tension(s.tension, m.bonds, m.sc_pairs, len(s.x),
@@ -328,6 +330,7 @@ class Engine:
             held=held,
             sc_pairs=chains.sc_pairs.astype(np.int64),
             sc_dsb=chains.sc_dsb,
+            partner=chains.partner.astype(np.int64),
             left=left,
             right=right,
         )

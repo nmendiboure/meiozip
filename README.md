@@ -198,7 +198,9 @@ open a gate at the rate `topo.rate`, per contact. While the gate is
 open, the WCA between these two beads is off: they, and their bonds,
 can pass through each other. The gate closes when the two beads are out
 of reach again, so the WCA never comes back between beads that overlap.
-A bead has at most one gate at a time.
+A bead has at most one gate at a time. There is never a gate between
+the two beads of an SC pair: Topo II cuts the axes, not the SC, so an
+arm caught between two SC links gets out through one of the axes.
 
 There is one parameter: how long a gate stays open is not chosen, it is
 the time the two beads take to drift apart, about τ. `topo.rate` = 0
