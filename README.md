@@ -176,6 +176,23 @@ the FENE maximum. With R = 1000 nm, a chain of 22 beads or more (21
 bonds of 95 nm) reaches across the telomere sphere and cannot be taut:
 `yeast.yaml` uses 22 and 30 beads.
 
+### Topo II (optional)
+
+Topoisomerase II lets one DNA segment pass through another: it cuts
+one, lets the other through and seals the cut. In the model, two beads
+that touch (closer than the WCA range, 112 nm; bonded beads left out)
+open a gate at the rate `topo.rate`, per contact. While the gate is
+open, the WCA between these two beads is off: they, and their bonds,
+can pass through each other. The gate closes when the two beads are out
+of reach again, so the WCA never comes back between beads that overlap.
+A bead has at most one gate at a time.
+
+There is one parameter: how long a gate stays open is not chosen, it is
+the time the two beads take to drift apart, about τ. `topo.rate` = 0
+(the default) means no Topo II. With `check_crossings`, the crossings
+through a gate are counted apart, as passages (`state.passages`): all
+the others are still errors.
+
 ### From a rate to an event
 
 Rates are given per second. For one step of length Δt, a rate k becomes
@@ -340,6 +357,12 @@ The tables below say what each one means.
 | `enabled` | let axis tension change `kon1` | | false |
 | `x` | Bell length (x > 0: tension inhibits, x < 0: it helps) | nm | 1.0 |
 
+**topo**
+
+| Name | What | Unit | yeast.yaml |
+|---|---|---|---|
+| `rate` | Topo II gate openings per contact between two beads; 0 = no Topo II | 1/s | 0.0 |
+
 **run**
 
 | Name | What | Unit | yeast.yaml |
@@ -439,6 +462,7 @@ into the same limits. Here is how the two compare.
 | `forces.py` | computes the forces and the tension: WCA, FENE, bending, wall, SC (Numba) |
 | `telomeres.py` | handles attached telomeres and RTM kicks |
 | `zipper.py` | applies the SC rules |
+| `topo.py` | opens and closes the Topo II gates |
 | `engine.py` | runs the Brownian steps, holds telomeres on the envelope |
 | `crossings.py` | finds bonds passing through each other (tests) |
 | `files.py` | writes HDF5 and GSD |

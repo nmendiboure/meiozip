@@ -52,6 +52,9 @@ sc:
   x: 1.0                    # Bell length of a link (nm)
   t_mature: null            # pioneer becomes permanent after (s); null = never
 
+topo:
+  rate: 0.0                 # Topo II openings per contact (1/s)
+
 interference:
   enabled: false            # axis tension changes kon1
   x: 1.0                    # Bell length of interference (nm)

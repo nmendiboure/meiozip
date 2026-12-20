@@ -62,6 +62,9 @@ DEFAULTS = {
         "x": 1.0,          # nm
         "t_mature": None,  # s; None = never
     },
+    "topo": {
+        "rate": 0.0,       # 1/s, per contact; 0 = no Topo II
+    },
     "interference": {
         "enabled": False,
         "x": 1.0,          # nm
@@ -138,6 +141,9 @@ def check(config):
     for name in ("kon1", "kon2", "koff_end", "koff_in"):
         if sc[name] < 0:
             raise ValueError(f"sc.{name} must be >= 0")
+
+    if config["topo"]["rate"] < 0:
+        raise ValueError("topo.rate must be >= 0")
 
     if not 0 < config["telomeres"]["mobility"] <= 1:
         raise ValueError("telomeres.mobility must be > 0 and <= 1")

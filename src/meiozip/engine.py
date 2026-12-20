@@ -24,10 +24,11 @@ of the step on where they sit (the spread of a bond length, say) is
 much smaller: of order dt^2 instead of dt. The cost is the same.
 
 Attached telomeres are then put back on their sphere, radius R - 1/2:
-they slide along the envelope and never leave it.
+they slide along the envelope and never leave it. With topo.rate > 0,
+Topo II lets touching beads pass through each other (topo.py).
 """
 
-from math import sqrt
+from math import exp, sqrt
 from typing import NamedTuple
 
 import numpy as np
@@ -38,6 +39,7 @@ from meiozip.forces import (
     compute_forces, fene, make_neighbours, wca, ForceParams,
 )
 from meiozip.telomeres import add_rtm
+from meiozip.topo import through_gate, update_gates
 from meiozip.units import make_units
 from meiozip.zipper import (
     make_zipper_params, pair_axis_tension, sc_neighbours, update_zipper,
@@ -79,8 +81,11 @@ class State(NamedTuple):
     neighbours: tuple         # see forces.Neighbours
     events: np.ndarray        # (EVENTS_PER_BLOCK, 3) step, SC pair, code
     x_before: np.ndarray      # positions before the move, for crossings
-    crossings: np.ndarray     # (1,) bond crossings counted so far
+    crossings: np.ndarray     # (1,) bond crossings counted so far, not
+                              # counting the Topo II passages
     crossed: np.ndarray       # (CROSSINGS_KEPT, 3) step, bond, bond
+    passages: np.ndarray      # (1,) bond crossings through a Topo II gate
+    gates: np.ndarray         # (1,) Topo II gates opened so far
     xi: np.ndarray            # (n_beads, 3) next random draw, see
                               # leimkuhler_matthews_move
 
@@ -94,6 +99,7 @@ class Motion(NamedTuple):
     rtm_force: float      # kT / sigma
     rtm_steps: int
     leimkuhler_matthews: bool  # else Euler-Maruyama
+    topo_open: float      # chance per step that a contact opens a gate
 
 
 @njit(cache=True)
@@ -193,6 +199,8 @@ def run_block(model, state, force_params, zipper_params, motion, sc_on,
                     motion.rtm_rate, motion.rtm_force, motion.rtm_steps,
                     motion.dt, s.f)
         s.tension_sum[:] += s.tension
+        if motion.topo_open > 0.0:
+            s.gates[0] += update_gates(s.x, s.neighbours, motion.topo_open)
         if sc_on:
             if zipper_params.interference:
                 pair_axis_tension(s.tension, m.bonds, m.sc_pairs, len(s.x),
@@ -211,13 +219,32 @@ def run_block(model, state, force_params, zipper_params, motion, sc_on,
             euler_move(s.x, s.f, motion.dt, motion.noise, mobility)
         stay_on_envelope(s.x, m.tethered, motion.tether_radius)
         if check:
-            kept = s.crossings[0]
-            found = s.crossed[min(kept, len(s.crossed)):, 1:]
-            new = count_crossings(s.x_before, s.x, m.bonds, found)
-            for k in range(min(new, len(found))):
-                s.crossed[kept + k, 0] = first_step + n
-            s.crossings[0] += new
+            count_step_crossings(m, s, first_step + n)
     return n_steps, n_events
+
+
+@njit(cache=True)
+def count_step_crossings(model, state, step):
+    """Count the bond crossings of this step (crossings.py).
+
+    Those through an open Topo II gate are passages; the others, which
+    should never happen, are crossings, kept in detail in state.crossed.
+    """
+    s = state
+    kept = s.crossings[0]
+    found = s.crossed[min(kept, len(s.crossed)):, 1:]
+    new = count_crossings(s.x_before, s.x, model.bonds, found)
+    errors = new - min(new, len(found))   # not kept: counted as crossings
+    for k in range(min(new, len(found))):
+        b1, b2 = found[k, 0], found[k, 1]
+        if through_gate(model.bonds, s.neighbours.gate, b1, b2):
+            s.passages[0] += 1
+        else:
+            s.crossed[kept + errors, 0] = step
+            s.crossed[kept + errors, 1] = b1
+            s.crossed[kept + errors, 2] = b2
+            errors += 1
+    s.crossings[0] += errors
 
 
 def bond_stiffness(k, r0):
@@ -322,6 +349,8 @@ class Engine:
             crossings=np.zeros(1, np.int64),
             crossed=np.zeros((CROSSINGS_KEPT, 3), np.int64),
             xi=np.zeros((n_beads, 3)),
+            passages=np.zeros(1, np.int64),
+            gates=np.zeros(1, np.int64),
         )
         self.check_crossings = check_crossings
         self.motion = Motion(
@@ -333,6 +362,7 @@ class Engine:
             rtm_steps=max(1, round(units.time(rtm["tau"]) / dt)),
             leimkuhler_matthews=(config["physics"]["integrator"]
                                  == "leimkuhler_matthews"),
+            topo_open=1.0 - exp(-units.rate(config["topo"]["rate"]) * dt),
         )
         if self.motion.leimkuhler_matthews:
             draw_normal(self.state.xi)    # the first xi_n

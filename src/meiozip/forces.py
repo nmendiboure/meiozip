@@ -150,6 +150,8 @@ class Neighbours(NamedTuple):
     count: np.ndarray     # (1,) number of pairs in the list
     x_ref: np.ndarray     # (n_beads, 3) positions when the list was made
     partners: np.ndarray  # (n_beads, 2) bonded beads, left out of the list
+    gate: np.ndarray      # (n_beads,) Topo II: the bead each bead may pass
+                          # through, -1 if none (topo.py)
 
 
 def make_neighbours(bonds, n_beads):
@@ -158,6 +160,7 @@ def make_neighbours(bonds, n_beads):
         count=np.zeros(1, np.int64),
         x_ref=np.full((n_beads, 3), inf),   # inf: made at the first call
         partners=bond_partners(bonds, n_beads),
+        gate=np.full(n_beads, -1, np.int64),
     )
 
 
@@ -195,10 +198,13 @@ def update_neighbours(x, neighbours):
 
 @njit(cache=True)
 def add_excluded_volume(x, neighbours, f):
-    """WCA between all non-bonded pairs of the neighbour list."""
+    """WCA between all non-bonded pairs of the neighbour list, except the
+    pairs with an open Topo II gate."""
     energy = 0.0
     for n in range(neighbours.count[0]):
         i, j = neighbours.pairs[n, 0], neighbours.pairs[n, 1]
+        if neighbours.gate[i] == j:
+            continue
         d = distance(x, i, j)
         e, push = wca(d)
         if push != 0.0:
