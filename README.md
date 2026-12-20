@@ -161,7 +161,9 @@ tension T:
 | 1.3 σ (meiozip) | 122 kT | 109 kT | 91 kT | 70 kT |
 
 At 70 kT the chance is about e⁻⁷⁰: never. The usual `R0` = 1.5 σ would
-lose half its barrier under the RTM pull. The config refuses an `R0` of
+lose half its barrier under the RTM pull. Measured over 1 h in 3
+`yeast.yaml` cells, with every step checked: `R0` = 1.5 σ gives 0 to 12
+crossings per cell, 1.3 σ none. The config refuses an `R0` of
 √2 or more. `crossings.py` checks it: it finds every pair of bonds that
 pass through each other during a step (`Engine(check_crossings=True)`,
 used in the tests).
@@ -230,15 +232,23 @@ k\,\Delta t > 0.2
 $$
 
 The stiffest is the axis bond at rest (FENE + WCA, k ≈ 1 240 kT/σ²):
-0.16 with `dt` = 1.25e-4 τ (5e-5 s). The step of the Euler scheme widens
-the bond fluctuations a little; against the exact Boltzmann
-distribution (mean 95.5 nm, spread 2.88 nm):
+0.16 with `dt` = 1.25e-4 τ (5e-5 s).
 
-| `dt` (τ) | mean | spread | time per simulated hour |
+`physics.integrator` picks how a step is made. Both cost the same
+and give the same diffusion; they differ only in the random kick
+(see `engine.py`). Leimkuhler–Matthews (Leimkuhler et al., 2013, Appl
+Math Res Express), the default, uses the mean of two successive draws
+and keeps the bond fluctuations right; Euler–Maruyama widens them a
+little. Against the exact Boltzmann distribution (mean 95.5 nm, spread
+2.88 nm), the error on the spread:
+
+| `dt` (τ) | Euler | Leimkuhler–Matthews | time per simulated hour |
 |---|---|---|---|
-| 2e-4 | 95.7 nm | +16 % | ~8 min |
-| 1.25e-4 | 95.6 nm | +9 % | 12 min |
-| 6e-5 | 95.5 nm | +3.6 % | ~25 min |
+| 1.25e-4 | +8.9 % | +0.3 % | 12 min |
+| 6.25e-5 | +4.7 % | +0.4 % | 24 min |
+
+A larger `dt` does not help: at 2.5e-4 τ both stop within a minute in a
+`yeast.yaml` cell, the beads pressed together making the WCA too stiff.
 
 During a run, a bond reaching `R0`, a bead through the envelope or a
 bead jumping more than 0.2 σ in one step stops the run with an error.
@@ -261,6 +271,7 @@ The tables below say what each one means.
 | Name | What | Unit | yeast.yaml |
 |---|---|---|---|
 | `dt` | time step | τ | 1.25e-4 (5e-5 s) |
+| `integrator` | step scheme: `leimkuhler_matthews` or `euler` | – | `leimkuhler_matthews` |
 
 **nucleus**
 

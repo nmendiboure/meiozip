@@ -7,7 +7,9 @@ import pytest
 
 from meiozip.chains import make_chains
 from meiozip.config import DEFAULTS
-from meiozip.engine import Engine, brownian_move, seed_numba
+from meiozip.engine import (
+    Engine, euler_move, leimkuhler_matthews_move, seed_numba,
+)
 from meiozip.forces import fene, wca
 from meiozip.start import make_start
 from meiozip.telomeres import attached_telomeres
@@ -29,7 +31,7 @@ def test_free_bead_msd():
     f = np.zeros((n, 3))
     seed_numba(1)
     for _ in range(steps):
-        brownian_move(x, f, dt, np.sqrt(2 * dt), np.ones(n))
+        euler_move(x, f, dt, np.sqrt(2 * dt), np.ones(n))
     msd = np.mean(np.sum(x ** 2, axis=1))
     assert msd == pytest.approx(6 * dt * steps, rel=0.03)
 
@@ -37,7 +39,7 @@ def test_free_bead_msd():
 def test_drift_follows_the_force():
     # No noise: a bead moves by m F dt (reduced units, D / kT = 1)
     x = np.zeros((2, 3))
-    brownian_move(x, np.array([[100.0, 0, 0], [100.0, 0, 0]]), 1e-4, 0.0,
+    euler_move(x, np.array([[100.0, 0, 0], [100.0, 0, 0]]), 1e-4, 0.0,
                   np.array([1.0, 0.1]))
     np.testing.assert_allclose(x[:, 0], [1e-2, 1e-3])
 
@@ -48,7 +50,7 @@ def test_mobility_slows_a_bead():
     x = np.zeros((n, 3))
     seed_numba(2)
     for _ in range(steps):
-        brownian_move(x, np.zeros((n, 3)), dt, np.sqrt(2 * dt),
+        euler_move(x, np.zeros((n, 3)), dt, np.sqrt(2 * dt),
                       np.full(n, m))
     msd = np.mean(np.sum(x ** 2, axis=1))
     assert msd == pytest.approx(6 * m * dt * steps, rel=0.03)
@@ -57,7 +59,7 @@ def test_mobility_slows_a_bead():
 def test_too_long_step_stops_the_run():
     x = np.zeros((1, 3))
     with pytest.raises(ValueError, match="MAX_STEP"):
-        brownian_move(x, np.array([[1e4, 0, 0]]), 1e-4, 0.0, np.ones(1))
+        euler_move(x, np.array([[1e4, 0, 0]]), 1e-4, 0.0, np.ones(1))
 
 
 def test_telomeres_stay_on_the_envelope():
@@ -77,11 +79,36 @@ def test_only_attached_telomeres_are_slowed():
     assert np.all(engine.model.mobility[slow] == 0.2)
 
 
-def test_bond_length_follows_boltzmann():
+def test_leimkuhler_matthews_free_bead_msd():
+    # Same diffusion as Euler: MSD = 6 D t, D = 1 in reduced units
+    n, dt, steps = 20_000, 1e-4, 100
+    x = np.zeros((n, 3))
+    seed_numba(3)
+    xi = np.random.default_rng(3).normal(size=(n, 3))
+    for _ in range(steps):
+        leimkuhler_matthews_move(x, np.zeros((n, 3)), dt, np.sqrt(2 * dt),
+                                 np.ones(n), xi)
+    msd = np.mean(np.sum(x ** 2, axis=1))
+    assert msd == pytest.approx(6 * dt * steps, rel=0.03)
+
+
+def test_leimkuhler_matthews_drift_follows_the_force():
+    x = np.zeros((2, 3))
+    leimkuhler_matthews_move(x, np.array([[100.0, 0, 0], [100.0, 0, 0]]),
+                             1e-4, 0.0, np.array([1.0, 0.1]), np.zeros((2, 3)))
+    np.testing.assert_allclose(x[:, 0], [1e-2, 1e-3])
+
+
+@pytest.mark.parametrize("integrator, widest", [
+    ("euler", 1.12),                 # +9 % at dt = 1.25e-4
+    ("leimkuhler_matthews", 1.02),   # +0.3 %
+])
+def test_bond_length_follows_boltzmann(integrator, widest):
     # A free chain: P(d) ~ d^2 exp(-E(d) / kT), E = FENE + WCA. With
-    # dt = physics.dt, the mean is right and the step of the Euler
-    # scheme widens the spread a little: +9 % at dt = 1.25e-4.
+    # dt = physics.dt, the mean is right; the step widens the spread a
+    # little with Euler, hardly at all with Leimkuhler-Matthews.
     config = copy.deepcopy(DEFAULTS)
+    config["physics"]["integrator"] = integrator
     config["chromosomes"]["beads"] = [3]
     config["start"]["shape"] = "straight"
     config["nucleus"]["R"] = 5000
@@ -103,7 +130,7 @@ def test_bond_length_follows_boltzmann():
     mean = np.sum(p * d) / np.sum(p)
     spread = np.sqrt(np.sum(p * (d - mean) ** 2) / np.sum(p))
     assert lengths.mean() == pytest.approx(mean, rel=0.003)
-    assert spread < lengths.std() < 1.12 * spread
+    assert 0.98 * spread < lengths.std() < widest * spread
 
 
 def test_same_seed_same_run():

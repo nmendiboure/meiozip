@@ -12,7 +12,16 @@ step it moves by its force plus a random thermal kick (Ermak et al.,
 telomeres, slowed by the envelope; F: force on the bead, kT / sigma;
 dt: time step, tau; xi: random number, Gaussian, mean 0, variance 1,
 one per axis). In physical units this is x += (D_i / kT) F dt +
-sqrt(2 D_i dt) xi, with D_i = m_i D.
+sqrt(2 D_i dt) xi, with D_i = m_i D. This is the Euler-Maruyama
+scheme (physics.integrator: euler). The default, Leimkuhler-Matthews
+(Leimkuhler et al., 2013, Appl Math Res Express), makes the same step,
+but the kick is the mean of two draws, this step's and the next one's,
+
+    x(t + dt) = x(t) + m_i F dt + sqrt(2 m_i dt) (xi_n + xi_n+1) / 2
+
+Over many steps the beads diffuse as much as with Euler, but the error
+of the step on where they sit (the spread of a bond length, say) is
+much smaller: of order dt^2 instead of dt. The cost is the same.
 
 Attached telomeres are then put back on their sphere, radius R - 1/2:
 they slide along the envelope and never leave it.
@@ -46,7 +55,7 @@ class Model(NamedTuple):
     bonds: np.ndarray
     angles: np.ndarray
     tethered: np.ndarray    # telomeres held on the envelope
-    mobility: np.ndarray    # D of each bead / D, see brownian_move
+    mobility: np.ndarray    # D of each bead / D, see euler_move
     held: np.ndarray        # the same, 0 for attached telomeres: held still
     sc_pairs: np.ndarray
     sc_dsb: np.ndarray
@@ -72,6 +81,8 @@ class State(NamedTuple):
     x_before: np.ndarray      # positions before the move, for crossings
     crossings: np.ndarray     # (1,) bond crossings counted so far
     crossed: np.ndarray       # (CROSSINGS_KEPT, 3) step, bond, bond
+    xi: np.ndarray            # (n_beads, 3) next random draw, see
+                              # leimkuhler_matthews_move
 
 
 class Motion(NamedTuple):
@@ -82,6 +93,7 @@ class Motion(NamedTuple):
     rtm_rate: float       # 1 / tau
     rtm_force: float      # kT / sigma
     rtm_steps: int
+    leimkuhler_matthews: bool  # else Euler-Maruyama
 
 
 @njit(cache=True)
@@ -91,8 +103,17 @@ def seed_numba(seed):
 
 
 @njit(cache=True)
-def brownian_move(x, f, dt, noise, mobility):
-    """x(t + dt) = x(t) + m_i F dt + sqrt(2 m_i dt) xi
+def draw_normal(a):
+    """Fill a with Gaussian draws (mean 0, variance 1), from Numba's own
+    random numbers."""
+    for i in range(a.shape[0]):
+        for axis in range(a.shape[1]):
+            a[i, axis] = np.random.normal()
+
+
+@njit(cache=True)
+def euler_move(x, f, dt, noise, mobility):
+    """Euler-Maruyama: x(t + dt) = x(t) + m_i F dt + sqrt(2 m_i dt) xi
 
     noise = sqrt(2 dt) is for a free bead; bead i has mobility m_i.
     A step longer than MAX_STEP means forces far too large for dt:
@@ -103,6 +124,30 @@ def brownian_move(x, f, dt, noise, mobility):
         step2 = 0.0
         for axis in range(3):
             step = m * dt * f[i, axis] + sqrt(m) * noise * np.random.normal()
+            x[i, axis] += step
+            step2 += step * step
+        if step2 > MAX_STEP * MAX_STEP:
+            raise ValueError("a bead jumped more than MAX_STEP in one step: "
+                             "the time step is too large")
+
+
+@njit(cache=True)
+def leimkuhler_matthews_move(x, f, dt, noise, mobility, xi):
+    """Leimkuhler-Matthews:
+    x(t + dt) = x(t) + m_i F dt + sqrt(2 m_i dt) (xi_n + xi_n+1) / 2
+
+    noise = sqrt(2 dt) is for a free bead; bead i has mobility m_i.
+    xi holds xi_n, drawn at the step before; it is replaced by xi_n+1.
+    Same stop as euler_move for a step longer than MAX_STEP.
+    """
+    for i in range(len(x)):
+        m = mobility[i]
+        step2 = 0.0
+        for axis in range(3):
+            new = np.random.normal()
+            step = (m * dt * f[i, axis]
+                    + sqrt(m) * noise * 0.5 * (xi[i, axis] + new))
+            xi[i, axis] = new
             x[i, axis] += step
             step2 += step * step
         if step2 > MAX_STEP * MAX_STEP:
@@ -158,8 +203,12 @@ def run_block(model, state, force_params, zipper_params, motion, sc_on,
                 zipper_params, motion.dt, first_step + n, s.events[n_events:])
         if check:
             s.x_before[:] = s.x
-        brownian_move(s.x, s.f, motion.dt, motion.noise,
-                      m.held if hold else m.mobility)
+        mobility = m.held if hold else m.mobility
+        if motion.leimkuhler_matthews:
+            leimkuhler_matthews_move(s.x, s.f, motion.dt, motion.noise,
+                                     mobility, s.xi)
+        else:
+            euler_move(s.x, s.f, motion.dt, motion.noise, mobility)
         stay_on_envelope(s.x, m.tethered, motion.tether_radius)
         if check:
             kept = s.crossings[0]
@@ -272,6 +321,7 @@ class Engine:
             x_before=np.zeros((n_beads, 3)),
             crossings=np.zeros(1, np.int64),
             crossed=np.zeros((CROSSINGS_KEPT, 3), np.int64),
+            xi=np.zeros((n_beads, 3)),
         )
         self.check_crossings = check_crossings
         self.motion = Motion(
@@ -281,7 +331,11 @@ class Engine:
             rtm_rate=units.rate(rtm["rate"]),
             rtm_force=units.force(rtm["F"]),
             rtm_steps=max(1, round(units.time(rtm["tau"]) / dt)),
+            leimkuhler_matthews=(config["physics"]["integrator"]
+                                 == "leimkuhler_matthews"),
         )
+        if self.motion.leimkuhler_matthews:
+            draw_normal(self.state.xi)    # the first xi_n
         self.zipper_params = make_zipper_params(config, units)
         self.step = 0
 

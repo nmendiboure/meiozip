@@ -31,7 +31,7 @@ def test_write_read_and_export(tmp_path):
     all_events = []
     with create_h5(path, config, 7, chains, tethered) as file:
         for frame in range(3):
-            events, tension = engine.advance(20)
+            events, tension = engine.advance(100)
             write_frame(file, frame, engine.time_s, engine.positions_nm,
                         engine.state, tension)
             append_events(file, events)
@@ -47,7 +47,7 @@ def test_write_read_and_export(tmp_path):
         assert len(file["events"]) > 0
         dt_s = config["physics"]["dt"] * 0.4   # tau = 0.4 s
         np.testing.assert_allclose(file["time_s"][:],
-                                   np.array([20, 40, 60]) * dt_s)
+                                   np.array([100, 200, 300]) * dt_s)
         assert np.array_equal(file["bonds"][:], chains.bonds)
         assert file.attrs["seed"] == 7
 

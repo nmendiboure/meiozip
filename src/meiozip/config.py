@@ -19,6 +19,7 @@ DEFAULTS = {
     },
     "physics": {
         "dt": 1.25e-4,     # tau
+        "integrator": "leimkuhler_matthews",
     },
     "nucleus": {
         "R": 1000,         # nm
@@ -77,6 +78,7 @@ DEFAULTS = {
 }
 
 CHOICES = {
+    ("physics", "integrator"): ("euler", "leimkuhler_matthews"),
     ("start", "shape"): ("straight", "circular", "bouquet"),
     ("telomeres", "attached"): ("both", "one", "none"),
 }
