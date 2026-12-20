@@ -1,4 +1,4 @@
-# Three homolog pairs of budding yeast in meiotic prophase.
+# Two homolog pairs of budding yeast in meiotic prophase.
 # Where each value comes from: see the README (Parameters, Calibration).
 # units sets the reduced units: sigma = b, energy = kT, tau = b^2 / D.
 # axis and physics.dt are in reduced units, the rest in nm, s and pN.
@@ -15,7 +15,7 @@ nucleus:
   R: 1000                   # nucleus radius (nm)
 
 chromosomes:
-  beads: [10, 15, 30]       # beads per homolog, per pair
+  beads: [22, 30]           # beads per homolog, per pair
   circular: false           # ring chromosomes, no telomeres
 
 start:

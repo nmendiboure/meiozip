@@ -166,6 +166,14 @@ lose half its barrier under the RTM pull. The config refuses an `R0` of
 pass through each other during a step (`Engine(check_crossings=True)`,
 used in the tests).
 
+This holds while the tension stays at the pN scale of the RTM. A chain
+shorter than the nucleus, with both telomeres attached, can be pulled
+taut by the RTM between its telomeres; the envelope carries the outward
+part of the pull, so the tension then has no limit and the run stops at
+the FENE maximum. With R = 1000 nm, a chain of 22 beads or more (21
+bonds of 95 nm) reaches across the telomere sphere and cannot be taut:
+`yeast.yaml` uses 22 and 30 beads.
+
 ### From a rate to an event
 
 Rates are given per second. For one step of length Δt, a rate k becomes
@@ -264,7 +272,7 @@ The tables below say what each one means.
 
 | Name | What | Unit | yeast.yaml |
 |---|---|---|---|
-| `beads` | beads per homolog, one number per pair (1 to 3 pairs) | beads | [10, 15, 30] |
+| `beads` | beads per homolog, one number per pair (1 to 3 pairs) | beads | [22, 30] |
 | `circular` | ring chromosomes without telomeres (then set `start.shape: circular` and `telomeres.attached: none`) | | false |
 
 **start**
@@ -355,7 +363,8 @@ have to be checked again.
 
 The warmup of 30 s comes from the relaxation of the chromosomes in a
 held bouquet: their radius of gyration settles in 2–4 s for 10 and 15
-beads, and in about 20 s for 30 beads.
+beads, and in about 20 s for 30 beads (measured with the earlier
+chains of 10, 15 and 30 beads).
 
 One thing does not match yet. In the model, pairing and SC growth level
 off after about 15 min, whereas real cells keep pairing for hours.
