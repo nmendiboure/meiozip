@@ -1,10 +1,10 @@
 """Simulate cells, from the config to the result files.
 
 One seed = one cell = one HDF5 file. A run has two parts:
-- warmup (run.warmup): the chromosomes relax, the SC stays off. In a
+- warmup (run.t_warmup): the chromosomes relax, the SC stays off. In a
   bouquet start, the attached telomeres are held still, with no RTM.
   Saved apart (warmup/ in the HDF5), at the same pace as the run.
-- run (run.duration): everything is let go, the SC is on, `frames`
+- run (run.t_run): everything is let go, the SC is on, `n_frames`
   frames are saved; time 0 is the end of the warmup
 """
 
@@ -41,9 +41,9 @@ def simulate(config, seed, output, verbose=True):
 
     dt_s = make_units(config).seconds(config["physics"]["dt"])
     run = config["run"]
-    n_frames = run["frames"]
-    steps_per_frame = max(1, round(run["duration"] / dt_s / n_frames))
-    n_warmup_frames = round(run["warmup"] / dt_s / steps_per_frame)
+    n_frames = run["n_frames"]
+    steps_per_frame = max(1, round(run["t_run"] / dt_s / n_frames))
+    n_warmup_frames = round(run["t_warmup"] / dt_s / steps_per_frame)
     hold = config["start"]["shape"] == "bouquet"
     if verbose:
         print(f"Cell {seed}: {len(x)} beads, {chains.sc_dsb.sum()} DSBs, "

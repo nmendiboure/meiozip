@@ -105,7 +105,7 @@ bead(ax, q)
 ax.annotate("", (0, -0.35), (1.25, -0.35),
             arrowprops=dict(arrowstyle="<->", color=GREY, lw=1))
 ax.text(0.62, -0.42, "l", ha="center", va="top", style="italic")
-note(ax, "FENE bond, never longer than R0 = 130 nm\nrest length 95 nm, tension T")
+note(ax, "FENE bond, never longer than lmax = 130 nm\nrest length 95 nm, tension T")
 
 ax = axes[1]
 panel(ax, (-0.3, 2.1), (-0.7, 1.0), "Bending")
@@ -174,9 +174,9 @@ arc = Arc((0, 0), 7.4, 7.4, theta1=80, theta2=118, color=ORANGE, lw=1.5)
 ax.add_patch(arc)
 tip = 3.7 * np.array([np.cos(np.radians(80)), np.sin(np.radians(80))])
 arrow(ax, tip + [-0.12, -0.02], tip + [0.02, -0.05], ORANGE)
-ax.text(0, 2.9, "force F along the envelope, for τ s", ha="center",
+ax.text(0, 2.9, "force F along the envelope, for t s", ha="center",
         fontsize=9.5, color=ORANGE)
-note(ax, "each telomere starts a kick\nabout rate times per second")
+note(ax, "each telomere starts a kick\nkon times per second")
 save(fig, "nucleus")
 
 
@@ -230,7 +230,7 @@ a, b = homologs(ax, n)
 links(ax, a, b, [1, 2, 3])
 beads(ax, a, b)
 ax.plot(3.32, 0.5, marker=r"$\times$", ms=8, color=ORANGE, zorder=5)
-note(ax, "an end opens at koff_end,\nthe inside at koff_in (≈ 0)")
+note(ax, "an end opens at koff1,\nthe inside at koff2 (≈ 0)")
 
 ax = axes[3]
 panel(ax, xl, yl, "Bell law")
@@ -239,7 +239,7 @@ links(ax, a, b, [2])
 beads(ax, a, b)
 arrow(ax, b[2] + [0, -0.05], b[2] + [0, -0.45], BLUE)
 arrow(ax, a[2] + [0, 0.05], a[2] + [0, 0.45], BLUE)
-note(ax, "a stretched link opens faster\nkoff × exp(T x / kT)")
+note(ax, "a stretched link opens faster\nkoff × exp(T xbell_off / kT)")
 save(fig, "zipper")
 
 
@@ -265,7 +265,7 @@ for k, ok in ((5, False), (9, True)):
             fontsize=9.5, color=RED if not ok else GREY)
 ax.text(2.5, -0.45, "first link", ha="center", fontsize=9.5, color=ORANGE)
 note(ax, "red: axis tension. With interference on, each DSB has\n"
-     "kon1 × exp(−T x / kT), T = axis tension around it", xy=(0.5, -0.08))
+     "kon1 × exp(−T xbell_on / kT), T = axis tension around it", xy=(0.5, -0.08))
 save(fig, "seat_belt")
 
 
@@ -273,7 +273,7 @@ save(fig, "seat_belt")
 fig, axes = plt.subplots(1, 4, figsize=(10, 2.6))
 R_TRUE = 0.5   # beads at their real size here: the overlap is the point
 steps = (("Contact", 1.1, False, "closer than 112 nm\nWCA on"),
-         ("Gate opens", 0.2, True, "rate topo.rate\nWCA off for this pair"),
+         ("Gate opens", 0.2, True, "rate topo.kon\nWCA off for this pair"),
          ("Passes through", -1.05, True, "the gate stays open\nwhile they touch"),
          ("Gate closes", -1.3, False, "112 nm apart or more\nWCA back on"))
 for ax, (title, y, gate, text) in zip(axes, steps):

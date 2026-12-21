@@ -13,7 +13,7 @@ from meiozip.start import BOUQUET_ANGLE, MIN_GAP, make_start
 def config_with(shape, beads=(22, 30), circular=False):
     config = copy.deepcopy(DEFAULTS)
     config["start"]["shape"] = shape
-    config["chromosomes"]["beads"] = list(beads)
+    config["chromosomes"]["n_beads"] = list(beads)
     config["chromosomes"]["circular"] = circular
     if circular:
         config["telomeres"]["attached"] = "none"
@@ -69,7 +69,7 @@ def test_walk_telomeres_as_far_apart_as_a_random_chain():
     config = config_with("walk")
     _, ends = telomeres(config)
     apart = np.linalg.norm(ends[1::2] - ends[::2], axis=1)
-    beads = np.repeat(config["chromosomes"]["beads"], 2)
+    beads = np.repeat(config["chromosomes"]["n_beads"], 2)
     np.testing.assert_allclose(apart, np.sqrt(beads - 1) * config["units"]["b"])
 
 

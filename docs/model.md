@@ -17,8 +17,8 @@ of homolog A faces bead *i* of homolog B: an **SC pair**, open or closed.
 | DSB | one bead per pair, on one homolog; the first SC link forms only there |
 | Pioneer link | an open DSB pair closer than `d1` closes at rate `kon1` |
 | Zippering | an open pair next to a closed one, closer than `d2`, closes at rate `kon2` |
-| Unzipping | a closed pair opens at `koff_end` at the end of a stretch, `koff_in` inside; faster when stretched |
-| Topo II | two touching beads may pass through each other, at rate `topo.rate` (below) |
+| Unzipping | a closed pair opens at `koff1` at the end of a stretch, `koff2` inside; faster when stretched |
+| Topo II | two touching beads may pass through each other, at rate `topo.kon` (below) |
 | Interference (optional) | a stretched axis slows the pioneer links nearby |
 
 ![The SC zipper](../img/zipper.svg)
@@ -28,8 +28,8 @@ of homolog A faces bead *i* of homolog B: an **SC pair**, open or closed.
 | Phase | Telomeres | RTM | SC | Saved |
 |---|---|---|---|---|
 | Start | placed (below) | | | |
-| Warmup (`run.warmup`) | held still | off | off | `warmup/` in the HDF5, start of the GSD |
-| Run (`run.duration`), from time 0 | slide | on | on | everything |
+| Warmup (`run.t_warmup`) | held still | off | off | `warmup/` in the HDF5, start of the GSD |
+| Run (`run.t_run`), from time 0 | slide | on | on | everything |
 
 **Start shapes** (`start.shape`). A linear chromosome is a random walk
 between its two telomeres, both on the envelope: bonds of 100 nm, inside
@@ -55,7 +55,7 @@ nucleus.
 
 | Rule | Why |
 |---|---|
-| Two beads closer than 112 nm (the WCA range) open a gate at rate `topo.rate`, per contact | the enzyme acts where two segments touch |
+| Two beads closer than 112 nm (the WCA range) open a gate at rate `topo.kon`, per contact | the enzyme acts where two segments touch |
 | While open, the WCA between these two beads only is off | they, and their bonds, can pass through each other; nothing else changes |
 | The gate closes once they are 112 nm apart | the WCA comes back at 0, never with an overlap (which would blow up the step) |
 | One gate per bead at a time | one enzyme on one segment |
@@ -64,7 +64,7 @@ nucleus.
 One parameter: how long a gate stays open is the time the beads take to
 drift apart. Effect over 1 h (8 cells each):
 
-| `topo.rate` | telomere spread (uniform: 90°) | chromosome centres | cost |
+| `topo.kon` | telomere spread (uniform: 90°) | chromosome centres | cost |
 |---|---|---|---|
 | 0 | 29° | 0.71 R, in a corner | |
 | 1 /s (`yeast.yaml`) | 65° | 0.48 R | +4 % |
@@ -80,54 +80,73 @@ Only about 1 % of gates lead to a real passage; that is enough.
 | `a bead jumped more than MAX_STEP` | `dt` too large, or a chain pulled taut | lower `dt`; check chain length below |
 | `an axis bond reached the FENE maximum` | a chain shorter than the nucleus pulled taut by the RTM between its telomeres; or an SC link forming far away | chains of 22 beads or more for R = 1000 nm; keep `d1`, `d2` at a few hundred nm |
 | `no room` at start | nucleus too full | fewer or shorter chains, or a larger `R` |
-| chromosomes tangled in a ball | no Topo II | `topo.rate: 1` |
+| chromosomes tangled in a ball | no Topo II | `topo.kon: 1` |
 | config error on `start.shape` | attached telomeres with `circular` | `walk` or `bouquet` |
 
 ## Parameters
 
-Short names, easy to remember. Default values are the ones of
-`configs/yeast.yaml`.
+Names are short: a letter for the kind of value, a number when there are
+two of them.
 
-| Name | What | Unit | yeast.yaml |
-|---|---|---|---|
-| **units** `b` | bead size σ | nm | 100 |
-| `kT` | thermal energy | pN·nm | 4.1 |
-| `D` | diffusion of a free bead | nm²/s | 2.5e4 |
-| **physics** `dt` | time step | τ | 1.25e-4 (5e-5 s) |
-| `integrator` | `leimkuhler_matthews` or `euler` | | leimkuhler_matthews |
-| **nucleus** `R` | radius | nm | 1000 |
-| **chromosomes** `beads` | beads per homolog, one number per pair (1 to 3 pairs) | | [22, 30] |
-| `circular` | rings, no telomeres | | false |
-| **start** `shape` | `bouquet`, `walk` or `circular` | | bouquet |
-| **axis** `k` | FENE stiffness | kT/σ² | 30 |
-| `R0` | FENE maximum length, below √2 | σ | 1.3 |
-| `kappa` | bending stiffness | kT | 2.0 |
-| **telomeres** `attached` | ends on the envelope: `both`, `one`, `none` | | both |
-| `mobility` | attached telomere D / free D | | 0.035 |
-| `rtm.rate` | kicks per telomere | 1/s | 0.5 |
-| `rtm.F` | kick force | pN | 2.5 |
-| `rtm.tau` | kick duration | s | 1.0 |
-| **dsb** `per_pair` | random DSBs per pair, never on a telomere | | 1 |
-| `beads` | DSBs by hand, `[[pair, bead], ...]` from 0 | | [] |
-| **sc** `l0` | rest length of a link | nm | 100 |
-| `k` | link spring | pN/nm | 0.04 |
-| `d1` | reach of a pioneer link | nm | 200 |
-| `kon1` | pioneer link rate | 1/s | 0.1 |
-| `d2` | reach of zippering | nm | 150 |
-| `kon2` | zippering rate | 1/s | 0.05 |
-| `bonus` | `kon2` factor when filling a gap | | 1.0 |
-| `koff_end` | opening rate, end of a stretch | 1/s | 0.01 |
-| `koff_in` | opening rate, inside a stretch | 1/s | 0.0 |
-| `x` | Bell length of a link | nm | 1.0 |
-| `t_mature` | a pioneer link closed this long becomes permanent; `null`: never | s | null |
-| **topo** `rate` | gate openings per contact; 0 = no Topo II | 1/s | 1.0 |
-| **interference** `enabled` | axis tension changes `kon1` | | false |
-| `x` | Bell length (> 0 inhibits, < 0 helps) | nm | 1.0 |
-| **run** `warmup` | SC off, telomeres held | s | 30 |
-| `duration` | SC on | s | 100 |
-| `frames` | frames saved, evenly spaced | | 1000 |
-| **output** `gsd` | also write a GSD for OVITO | | true |
-| `mesh` | also write the nucleus sphere (Blender) | | false |
+| Name | Kind of value |
+|---|---|
+| `d`, `l` | distance, length of a spring (`l0` at rest, `lmax` at most) |
+| `k`, `kappa` | stiffness of a spring, of a bend |
+| `kon`, `koff` | rate of closing or starting, of opening |
+| `t`, `F`, `n` | duration, force, number |
+| `f_` | factor, no unit |
+| `xbell_on`, `xbell_off` | Bell length: how much tension changes `kon1`, or `koff1` and `koff2`; 0 = not at all |
+
+| Number | 1 | 2 |
+|---|---|---|
+| `d`, `kon` | pioneer link (at a DSB) | zippering (next to a closed pair) |
+| `koff` | end of a stretch | inside a stretch |
+
+`xbell_off` is in `sc`, not in `interference`: it is about the tension of
+the SC link itself, and acts even with interference off.
+
+Default values are the ones of `configs/yeast.yaml`.
+
+| Name | What | If you raise it | Unit | yeast.yaml |
+|---|---|---|---|---|
+| **units** `b` | bead size, σ | coarser chains | nm | 100 |
+| `kT` | thermal energy | more thermal agitation against the forces in pN | pN·nm | 4.1 |
+| `D` | diffusion of a free bead | everything moves faster | nm²/s | 2.5e4 |
+| **physics** `dt` | time step | faster runs, less exact, then refused | τ | 1.25e-4 (5e-5 s) |
+| `integrator` | `leimkuhler_matthews` or `euler` | | | leimkuhler_matthews |
+| **nucleus** `R` | radius | homologs further apart, slower pairing | nm | 1000 |
+| **chromosomes** `n_beads` | beads per homolog, one number per pair (1 to 3 pairs) | longer chromosomes | | [22, 30] |
+| `circular` | rings, no telomeres | | | false |
+| **start** `shape` | `bouquet`, `walk` or `circular` | | | bouquet |
+| **axis** `k` | FENE stiffness | stiffer axis bonds | kT/σ² | 30 |
+| `lmax` | FENE maximum length, below √2 | bonds can stretch more, chains cross more easily | σ | 1.3 |
+| `kappa` | bending stiffness | straighter axes | kT | 2.0 |
+| **telomeres** `attached` | ends on the envelope: `both`, `one`, `none` | | | both |
+| `mobility` | attached telomere D / free D | telomeres slide faster | | 0.035 |
+| `rtm.kon` | kicks per telomere | more frequent kicks | 1/s | 0.5 |
+| `rtm.F` | kick force | stronger kicks | pN | 2.5 |
+| `rtm.t` | kick duration | longer kicks | s | 1.0 |
+| **dsb** `n` | random DSBs per pair, never on a telomere | more places for a pioneer link | | 1 |
+| `beads` | DSBs by hand, `[[pair, bead], ...]` from 0 | | | [] |
+| **sc** `l0` | rest length of a link | closed axes further apart | nm | 100 |
+| `k` | link stiffness | links pull harder | pN/nm | 0.04 |
+| `d1` | a pioneer link forms closer than this | pioneer links form from further away | nm | 200 |
+| `kon1` | pioneer link rate | first links form sooner | 1/s | 0.1 |
+| `d2` | zippering happens closer than this, at most `d1` | the SC grows across wider gaps | nm | 150 |
+| `kon2` | zippering rate | the SC grows faster | 1/s | 0.05 |
+| `f_gap` | multiplies `kon2` when both neighbours are closed | gaps fill faster | | 1.0 |
+| `koff1` | opening rate, end of a stretch | the SC shrinks faster from its ends | 1/s | 0.01 |
+| `koff2` | opening rate, inside a stretch | more holes in the SC | 1/s | 0.0 |
+| `xbell_off` | Bell length of `koff1` and `koff2` | stretched links open faster | nm | 1.0 |
+| `t_perm` | a pioneer link closed this long becomes permanent; `null`: never | fewer permanent links | s | null |
+| **topo** `kon` | gate openings per contact; 0 = no Topo II | chains pass through each other more often | 1/s | 1.0 |
+| **interference** `enabled` | axis tension changes `kon1` | | | false |
+| `xbell_on` | Bell length of `kon1` (> 0 inhibits, < 0 helps) | a stretched axis blocks pioneer links more | nm | 1.0 |
+| **run** `t_warmup` | SC off, telomeres held | | s | 30 |
+| `t_run` | SC on | | s | 100 |
+| `n_frames` | frames saved, evenly spaced | finer time steps in the results, bigger files | | 1000 |
+| **output** `gsd` | also write a GSD for OVITO | | | true |
+| `mesh` | also write the nucleus sphere (Blender) | | | false |
 
 ## Why a home-made engine
 

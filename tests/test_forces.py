@@ -8,8 +8,8 @@ from meiozip.forces import (
     compute_forces, fene, make_neighbours, update_neighbours, wca,
 )
 
-PARAMS = ForceParams(fene_k=30.0, fene_r0=1.3, bending=2.0, wall_radius=3.0,
-                     sc_k=100.0, sc_rest=1.0)
+PARAMS = ForceParams(fene_k=30.0, fene_lmax=1.3, bending=2.0, wall_radius=3.0,
+                     sc_k=100.0, sc_l0=1.0)
 
 
 def two_chains(n=6):
@@ -82,13 +82,13 @@ def test_bond_at_rest_near_095_and_never_past_r0():
     net = []
     for d in lengths:
         x = np.array([[0.0, 0, 0], [d, 0, 0]])
-        add_bonds(x, bonds, PARAMS.fene_k, PARAMS.fene_r0, np.zeros((2, 3)),
+        add_bonds(x, bonds, PARAMS.fene_k, PARAMS.fene_lmax, np.zeros((2, 3)),
                   tension)
         net.append(tension[0])
     rest = lengths[np.argmin(np.abs(net))]
     assert 0.94 < rest < 0.96
     with pytest.raises(ValueError):
-        fene(1.3, PARAMS.fene_k, PARAMS.fene_r0)
+        fene(1.3, PARAMS.fene_k, PARAMS.fene_lmax)
 
 
 def test_straight_chain_at_rest_has_no_force():

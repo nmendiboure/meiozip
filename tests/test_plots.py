@@ -10,14 +10,14 @@ from meiozip.plots import link_distance_of_bonds, measure_msd, plot_folder
 
 CONFIG = """
 chromosomes:
-  beads: [6, 8]
+  n_beads: [6, 8]
 sc:
   kon1: 100.0
   d1: 2000
 run:
-  warmup: 0.01
-  duration: 0.2
-  frames: 20
+  t_warmup: 0.01
+  t_run: 0.2
+  n_frames: 20
 output:
   gsd: false
 """

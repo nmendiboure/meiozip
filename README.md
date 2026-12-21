@@ -33,7 +33,8 @@ commands are set up in PyCharm's Run menu (folder `.run/`).
 
 A config file only has to contain the values you want to change, like
 `configs/test.yaml`. `configs/yeast.yaml` lists every parameter;
-[docs/model.md](docs/model.md) says what each one means.
+[docs/model.md](docs/model.md) says what each one means
+and what changes when you raise it.
 
 ## Outputs
 
@@ -46,7 +47,7 @@ Each cell gets one HDF5 file (`cell_0001.h5`), in nm, pN and s:
 | `sc_closed`, `sc_permanent` | frames × SC pairs | state of each SC pair |
 | `time_s` | frames | time of each frame |
 | `events` | one row per event: (step, SC pair, code) | every SC change, at the exact step |
-| `warmup/positions`, `warmup/time_s` | warmup frames × beads × 3 | the warmup, from −`warmup` to 0 s, left out of the figures |
+| `warmup/positions`, `warmup/time_s` | warmup frames × beads × 3 | the warmup, from −`t_warmup` to 0 s, left out of the figures |
 | `chain`, `pair`, `position`, `bead_type`, `bonds`, `angles`, `sc_pairs`, `sc_dsb`, `tethered` | | the parts that never change |
 
 The config used for the run is stored in the file too

@@ -29,7 +29,7 @@ class Chains(NamedTuple):
 
 def pick_dsb(config, rng):
     """The DSB positions of each pair: the chosen ones, then random ones."""
-    beads = config["chromosomes"]["beads"]
+    beads = config["chromosomes"]["n_beads"]
     circular = config["chromosomes"]["circular"]
     dsb = [set() for _ in beads]
     for pair, bead in config["dsb"]["beads"]:
@@ -39,7 +39,7 @@ def pick_dsb(config, rng):
         # No DSB on a telomere
         free = [b for b in range(n) if circular or 0 < b < n - 1]
         free = [b for b in free if b not in dsb[pair]]
-        missing = config["dsb"]["per_pair"] - len(dsb[pair])
+        missing = config["dsb"]["n"] - len(dsb[pair])
         if missing > len(free):
             raise ValueError(f"pair {pair}: not enough beads for the DSBs")
         if missing > 0:
@@ -49,7 +49,7 @@ def pick_dsb(config, rng):
 
 def make_chains(config, rng):
     """All the beads of the cell. rng draws the DSBs."""
-    beads = config["chromosomes"]["beads"]
+    beads = config["chromosomes"]["n_beads"]
     circular = config["chromosomes"]["circular"]
     dsb = pick_dsb(config, rng)
 

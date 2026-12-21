@@ -151,7 +151,7 @@ def make_start(config, rng):
     shape = SHAPES[config["start"]["shape"]]
 
     placed = np.empty((0, 3))
-    for n in config["chromosomes"]["beads"]:
+    for n in config["chromosomes"]["n_beads"]:
         for _homolog in range(2):
             for _try in range(MAX_TRIES):
                 chromosome = shape(n, bead_nm, room, placed, rng)

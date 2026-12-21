@@ -2,13 +2,13 @@
 # Every value not written here takes its default.
 
 chromosomes:
-  beads: [20]               # beads per homolog, per pair
+  n_beads: [20]             # beads per homolog, per pair
 
 sc:
   kon1: 1.0                 # pioneer link rate (1/s)
   kon2: 10.0                # zippering rate (1/s)
 
 run:
-  warmup: 1.0               # warmup, SC off (s)
-  duration: 2.0             # run, SC on (s)
-  frames: 200               # frames saved during the run
+  t_warmup: 1.0             # warmup, SC off (s)
+  t_run: 2.0                # run, SC on (s)
+  n_frames: 200             # frames saved during the run

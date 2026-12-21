@@ -75,11 +75,11 @@ in kT, distances in σ. The axis is a Kremer–Grest chain (Kremer et al.,
 | Force | Energy | Acts on |
 |---|---|---|
 | Excluded volume (WCA) | 4[(1/d)¹² − (1/d)⁶] + 1 if d < 2^(1/6) | every pair of beads, bonded or not: hard beads, cut at 112 nm, 1 kT at contact (Weeks et al., 1971, J Chem Phys) |
-| Axis bond (FENE) | −(k R0²/2) ln(1 − (l/R0)²) | neighbours on an axis; never longer than `R0` = 130 nm; rest 95 nm with the WCA |
+| Axis bond (FENE) | −(k lmax²/2) ln(1 − (l/lmax)²) | neighbours on an axis; never longer than `lmax` = 130 nm; rest 95 nm with the WCA |
 | Bending | κ (1 − cos θ) | three beads in a row; θ = 0 straight; κ = 2 kT gives a persistence length of about 150 nm |
 | Wall | WCA(R + 1/2 − r) | a bead and the envelope, as if a bead touched it from outside |
 | SC link | (k/2)(d − l0)² | the two beads of a closed SC pair; rests at about 106 nm with their WCA |
-| RTM kick | force F along the envelope | a telomere, `rate` times per second, for `tau` seconds |
+| RTM kick | force F along the envelope | a telomere, `rtm.kon` times per second, for `rtm.t` seconds |
 
 ![The axis: bond, bending, excluded volume](../img/axis.svg)
 
@@ -94,12 +94,12 @@ the previous frame.
 Two bonds can only cross if four beads squeeze closer than σ against the
 WCA. The lowest energy of a crossing, both bonds pulled with a tension T:
 
-| `R0` | T = 0 | 1 pN | 2.5 pN (RTM) | 5 pN | crossings measured (3 cells × 1 h) |
+| `lmax` | T = 0 | 1 pN | 2.5 pN (RTM) | 5 pN | crossings measured (3 cells × 1 h) |
 |---|---|---|---|---|---|
 | 1.5 σ (standard Kremer–Grest) | 75 kT | 59 | 38 | 18 | 0 to 12 per cell |
 | 1.3 σ (meiozip) | 122 kT | 109 | 91 | 70 | 0 |
 
-`R0` must stay below √2 σ (the config refuses more). `crossings.py`
+`lmax` must stay below √2 σ (the config refuses more). `crossings.py`
 finds every crossing, step by step (`Engine(check_crossings=True)`, used
 in the tests).
 
@@ -119,8 +119,8 @@ interference on, a stretched axis slows a pioneer link down:
 
 | Rate | Formula | T | x |
 |---|---|---|---|
-| SC opening | koff × e^(T x / kT) | tension of the link, k (d − l0) | `sc.x` |
-| Pioneer link | kon1 × e^(−T x / kT) | mean axis tension around the DSB | `interference.x` (> 0 inhibits, < 0 helps) |
+| SC opening | koff × e^(T x / kT) | tension of the link, k (d − l0) | `sc.xbell_off` |
+| Pioneer link | kon1 × e^(−T x / kT) | mean axis tension around the DSB | `interference.xbell_on` (> 0 inhibits, < 0 helps) |
 
 With x = 1 nm, 4.1 pN multiplies the rate by e ≈ 2.7.
 

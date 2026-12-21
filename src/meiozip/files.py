@@ -10,7 +10,7 @@ Inside the HDF5 (lengths in nm, forces in pN, times in s):
   tension, the mean tension of each axis bond since the frame before
 - events: one row per SC change (step, SC pair, code), see event_names;
   time = step * dt_s
-- warmup/: the frames of the warmup (time_s from -warmup to 0, positions),
+- warmup/: the frames of the warmup (time_s from -t_warmup to 0, positions),
   left out of the plots; the GSD shows them first
 """
 
@@ -31,7 +31,7 @@ def cell_path(folder, seed):
 
 def create_h5(path, config, seed, chains, tethered, n_warmup_frames=0):
     """Create the file and write all that does not change over time."""
-    n_frames = config["run"]["frames"]
+    n_frames = config["run"]["n_frames"]
     n_beads = len(chains.chain)
     n_pairs = len(chains.sc_pairs)
     n_bonds = len(chains.bonds)

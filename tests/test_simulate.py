@@ -14,7 +14,7 @@ from meiozip.simulate import simulate, simulate_many
 @pytest.fixture
 def config():
     config = copy.deepcopy(DEFAULTS)
-    config["run"] = {"warmup": 0.01, "duration": 0.02, "frames": 2}
+    config["run"] = {"t_warmup": 0.01, "t_run": 0.02, "n_frames": 2}
     config["sc"].update(kon1=1e3, kon2=1e3, d1=500, d2=500)
     return config
 
@@ -70,7 +70,7 @@ def test_failed_cells_are_returned(config, tmp_path):
 
 def test_warmup_is_saved_and_shown_first(config, tmp_path):
     import gsd.hoomd
-    config["run"]["warmup"] = 0.03   # 3 frames of 0.01 s
+    config["run"]["t_warmup"] = 0.03   # 3 frames of 0.01 s
     path = tmp_path / "cell.h5"
     simulate(config, 1, path, verbose=False)
     with h5py.File(path) as file:

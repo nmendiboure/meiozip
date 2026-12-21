@@ -1,5 +1,7 @@
 # Two homolog pairs of budding yeast in meiotic prophase.
-# Where each value comes from: see the README (Parameters, Calibration).
+# What each value does: docs/model.md. Calibration: docs/physics.md.
+# k: spring, kon / koff: rate, d: distance, l: length, t: duration,
+# F: force, f_: factor, n: number, xbell: effect of tension on a rate.
 # units sets the reduced units: sigma = b, energy = kT, tau = b^2 / D.
 # axis and physics.dt are in reduced units, the rest in nm, s and pN.
 
@@ -16,7 +18,7 @@ nucleus:
   R: 1000                   # nucleus radius (nm)
 
 chromosomes:
-  beads: [22, 30]           # beads per homolog, per pair
+  n_beads: [22, 30]         # beads per homolog, per pair
   circular: false           # ring chromosomes, no telomeres
 
 start:
@@ -24,45 +26,45 @@ start:
 
 axis:
   k: 30.0                   # FENE bond stiffness (kT / sigma^2)
-  R0: 1.3                   # FENE maximum bond length (sigma)
+  lmax: 1.3                 # FENE maximum bond length (sigma)
   kappa: 2.0                # bending stiffness (kT)
 
 telomeres:
   attached: both            # ends on the envelope: both | one | none
   mobility: 0.035           # attached telomere D / free D
   rtm:
-    rate: 0.5               # kicks per telomere (1/s)
+    kon: 0.5                # kicks per telomere (1/s)
     F: 2.5                  # kick force (pN)
-    tau: 1.0                # kick duration (s)
+    t: 1.0                  # kick duration (s)
 
 dsb:
-  per_pair: 1               # random DSBs per pair
+  n: 1                      # random DSBs per pair
   beads: []                 # chosen DSBs: [[pair, bead], ...]
 
 sc:
   l0: 100                   # SC link rest length (nm)
   k: 0.04                   # SC link stiffness (pN/nm)
-  d1: 200                   # pioneer link reach (nm)
-  kon1: 0.1                 # pioneer link rate (1/s)
-  d2: 150                   # zippering reach (nm)
-  kon2: 0.05                # zippering rate (1/s)
-  bonus: 1.0                # kon2 factor when filling a gap
-  koff_end: 0.01            # opening rate, stretch end (1/s)
-  koff_in: 0.0              # opening rate, inside a stretch (1/s)
-  x: 1.0                    # Bell length of a link (nm)
-  t_mature: null            # pioneer becomes permanent after (s); null = never
+  d1: 200                   # reach of a pioneer link (nm)
+  kon1: 0.1                 # rate of a pioneer link (1/s)
+  d2: 150                   # reach of zippering (nm)
+  kon2: 0.05                # rate of zippering (1/s)
+  f_gap: 1.0                # kon2 factor when filling a gap
+  koff1: 0.01               # opening rate at the end of a stretch (1/s)
+  koff2: 0.0                # opening rate inside a stretch (1/s)
+  xbell_off: 1.0            # Bell length: link tension speeds up koff (nm)
+  t_perm: null              # pioneer becomes permanent after (s); null = never
 
 topo:
-  rate: 1.0                 # Topo II openings per contact (1/s)
+  kon: 1.0                  # Topo II openings per contact (1/s)
 
 interference:
   enabled: false            # axis tension changes kon1
-  x: 1.0                    # Bell length of interference (nm)
+  xbell_on: 1.0             # Bell length: axis tension slows kon1 (nm)
 
 run:
-  warmup: 30.0              # warmup, SC off (s)
-  duration: 100.0           # run, SC on (s)
-  frames: 1000              # frames saved during the run
+  t_warmup: 30.0            # warmup, SC off (s)
+  t_run: 100.0              # run, SC on (s)
+  n_frames: 1000            # frames saved during the run
 
 output:
   gsd: true                 # write a GSD for OVITO

@@ -24,7 +24,7 @@ of the step on where they sit (the spread of a bond length, say) is
 much smaller: of order dt^2 instead of dt. The cost is the same.
 
 Attached telomeres are then put back on their sphere, radius R - 1/2:
-they slide along the envelope and never leave it. With topo.rate > 0,
+they slide along the envelope and never leave it. With topo.kon > 0,
 Topo II lets touching beads pass through each other (topo.py).
 """
 
@@ -96,7 +96,7 @@ class Motion(NamedTuple):
     dt: float             # tau
     noise: float          # sqrt(2 dt), sigma
     tether_radius: float  # attached telomeres stay on this sphere, sigma
-    rtm_rate: float       # 1 / tau
+    rtm_kon: float        # 1 / tau
     rtm_force: float      # kT / sigma
     rtm_steps: int
     leimkuhler_matthews: bool  # else Euler-Maruyama
@@ -197,7 +197,7 @@ def run_block(model, state, force_params, zipper_params, motion, sc_on,
                        force_params, s.neighbours, s.f, s.tension)
         if not hold:
             add_rtm(s.x, m.tethered, s.kick_dir, s.kick_left,
-                    motion.rtm_rate, motion.rtm_force, motion.rtm_steps,
+                    motion.rtm_kon, motion.rtm_force, motion.rtm_steps,
                     motion.dt, s.f)
         s.tension_sum[:] += s.tension
         if motion.topo_open > 0.0:
@@ -249,14 +249,14 @@ def count_step_crossings(model, state, step):
     s.crossings[0] += errors
 
 
-def bond_stiffness(k, r0):
+def bond_stiffness(k, lmax):
     """Stiffness of an axis bond (FENE + WCA) at its rest length, kT / sigma^2.
 
     The rest length is where the FENE pull equals the WCA push (bisection);
     the stiffness is the slope of the tension there.
     """
     def tension(d):
-        return fene(d, k, r0)[1] - wca(d)[1]
+        return fene(d, k, lmax)[1] - wca(d)[1]
 
     short, long = 0.8, 1.0
     for _ in range(60):
@@ -273,11 +273,11 @@ def make_force_params(config, units):
     axis, sc = config["axis"], config["sc"]
     return ForceParams(
         fene_k=float(axis["k"]),
-        fene_r0=float(axis["R0"]),
+        fene_lmax=float(axis["lmax"]),
         bending=float(axis["kappa"]),
         wall_radius=units.length(config["nucleus"]["R"]),
         sc_k=units.stiffness(sc["k"]),
-        sc_rest=units.length(sc["l0"]),
+        sc_l0=units.length(sc["l0"]),
     )
 
 
@@ -291,7 +291,7 @@ def check_time_step(config, params):
     dt = config["physics"]["dt"]
     springs = {
         "axis bond (FENE + WCA)": bond_stiffness(params.fene_k,
-                                                 params.fene_r0),
+                                                 params.fene_lmax),
         "WCA at contact": WCA_STIFFNESS,
         "sc.k": params.sc_k,
     }
@@ -360,12 +360,12 @@ class Engine:
             dt=dt,
             noise=sqrt(2 * dt),
             tether_radius=self.force_params.wall_radius - 0.5,
-            rtm_rate=units.rate(rtm["rate"]),
+            rtm_kon=units.rate(rtm["kon"]),
             rtm_force=units.force(rtm["F"]),
-            rtm_steps=max(1, round(units.time(rtm["tau"]) / dt)),
+            rtm_steps=max(1, round(units.time(rtm["t"]) / dt)),
             leimkuhler_matthews=(config["physics"]["integrator"]
                                  == "leimkuhler_matthews"),
-            topo_open=1.0 - exp(-units.rate(config["topo"]["rate"]) * dt),
+            topo_open=1.0 - exp(-units.rate(config["topo"]["kon"]) * dt),
         )
         if self.motion.leimkuhler_matthews:
             draw_normal(self.state.xi)    # the first xi_n

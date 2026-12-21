@@ -11,9 +11,9 @@ from meiozip.config import DEFAULTS
 
 def config_with(beads=(20,), circular=False, per_pair=1, dsb_beads=()):
     config = copy.deepcopy(DEFAULTS)
-    config["chromosomes"]["beads"] = list(beads)
+    config["chromosomes"]["n_beads"] = list(beads)
     config["chromosomes"]["circular"] = circular
-    config["dsb"]["per_pair"] = per_pair
+    config["dsb"]["n"] = per_pair
     config["dsb"]["beads"] = [list(d) for d in dsb_beads]
     return config
 

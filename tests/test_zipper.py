@@ -11,7 +11,7 @@ from meiozip.chains import make_chains
 from meiozip.config import DEFAULTS
 from meiozip.units import make_units
 from meiozip.zipper import (
-    MATURE, PIONEER, UNZIP, ZIP, make_zipper_params, pair_axis_tension,
+    PERMANENT, PIONEER, UNZIP, ZIP, make_zipper_params, pair_axis_tension,
     sc_neighbours, update_zipper,
 )
 
@@ -32,9 +32,9 @@ class Line:
 
     def __init__(self, n, gap=50.0, isolated=False, **sc):
         config = copy.deepcopy(DEFAULTS)
-        # 0.01 s, as in step(): t_mature is counted in steps
+        # 0.01 s, as in step(): t_perm is counted in steps
         config["physics"]["dt"] = UNITS.time(0.01)
-        config["sc"].update(kon1=0.0, kon2=0.0, koff_end=0.0, koff_in=0.0)
+        config["sc"].update(kon1=0.0, kon2=0.0, koff1=0.0, koff2=0.0)
         config["sc"].update(sc)
         self.config = config
         self.params = make_zipper_params(config, UNITS)
@@ -103,8 +103,8 @@ def test_zipping_needs_d2():
     assert line.closed.tolist() == [False, True, False]
 
 
-def test_only_ends_open_when_koff_inner_is_0():
-    line = Line(10, koff_end=1e9)
+def test_only_ends_open_when_koff2_is_0():
+    line = Line(10, koff1=1e9)
     line.closed[:] = True
     events = line.step()
     assert np.flatnonzero(~line.closed).tolist() == [0, 9]
@@ -114,10 +114,10 @@ def test_only_ends_open_when_koff_inner_is_0():
 def test_bell_law():
     # Each isolated link stretched to tension T: koff x exp(T x / kT)
     n, koff, dt = 20_000, 1.0, 0.1
-    line = Line(n, isolated=True, koff_end=koff)
+    line = Line(n, isolated=True, koff1=koff)
     params = line.params
     tension = UNITS.force(4.1)   # 4.1 pN, in kT / sigma
-    line.x[n:, 1] = params.sc_rest + tension / params.sc_k
+    line.x[n:, 1] = params.sc_l0 + tension / params.sc_k
     line.closed[:] = True
     seed_numba(2)
     line.step(dt)
@@ -126,14 +126,14 @@ def test_bell_law():
     assert abs((~line.closed).mean() - expected) < 0.015
 
 
-def test_pioneer_matures_then_stays():
-    line = Line(3, kon1=1e9, koff_end=1e-9, t_mature=0.03)
+def test_pioneer_becomes_permanent_then_stays():
+    line = Line(3, kon1=1e9, koff1=1e-9, t_perm=0.03)
     line.sc_dsb[1] = True
     line.step()                     # pioneer link
     codes = [line.step()[:, 2].tolist() for _ in range(3)]
-    assert codes == [[], [], [MATURE]]
+    assert codes == [[], [], [PERMANENT]]
     assert line.permanent[1]
-    line.params = line.params._replace(koff_end=1e9)
+    line.params = line.params._replace(koff1=1e9)
     line.step()
     assert line.closed[1]
 
@@ -142,7 +142,7 @@ def test_interference_slows_the_pioneer():
     n, kon1, dt = 20_000, 1.0, 0.1
     line = Line(n, isolated=True, kon1=kon1)
     line.params = line.params._replace(interference=True,
-                                       interference_x=UNITS.length(1.0))
+                                       xbell_on=UNITS.length(1.0))
     line.sc_dsb[:] = True
     line.tension[:] = UNITS.force(4.1)   # stretched axis: 4.1 pN
     seed_numba(3)
@@ -153,7 +153,7 @@ def test_interference_slows_the_pioneer():
 
 def test_neighbours_and_axis_tension():
     config = copy.deepcopy(DEFAULTS)
-    config["chromosomes"]["beads"] = [4, 3]
+    config["chromosomes"]["n_beads"] = [4, 3]
     chains = make_chains(config, np.random.default_rng(1))
     left, right = sc_neighbours(chains)
     assert left.tolist() == [-1, 0, 1, 2, -1, 4, 5]

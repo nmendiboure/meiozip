@@ -15,8 +15,8 @@ CONFIGS = Path(__file__).parents[1] / "configs"
 
 def test_yeast_yaml_is_the_defaults_with_2_pairs_and_topo():
     config = read_config(CONFIGS / "yeast.yaml")
-    config["chromosomes"]["beads"] = DEFAULTS["chromosomes"]["beads"]
-    config["topo"]["rate"] = DEFAULTS["topo"]["rate"]
+    config["chromosomes"]["n_beads"] = DEFAULTS["chromosomes"]["n_beads"]
+    config["topo"]["kon"] = DEFAULTS["topo"]["kon"]
     assert config == DEFAULTS
 
 

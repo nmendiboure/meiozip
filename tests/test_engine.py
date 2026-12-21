@@ -109,7 +109,7 @@ def test_bond_length_follows_boltzmann(integrator, widest):
     # little with Euler, hardly at all with Leimkuhler-Matthews.
     config = copy.deepcopy(DEFAULTS)
     config["physics"]["integrator"] = integrator
-    config["chromosomes"]["beads"] = [3]
+    config["chromosomes"]["n_beads"] = [3]
     config["start"]["shape"] = "walk"
     config["nucleus"]["R"] = 5000
     config["axis"]["kappa"] = 0.0
@@ -123,9 +123,9 @@ def test_bond_length_follows_boltzmann(integrator, widest):
         lengths.append(np.linalg.norm(x[bonds[:, 1]] - x[bonds[:, 0]],
                                       axis=1))
     lengths = np.concatenate(lengths)
-    k, r0 = config["axis"]["k"], config["axis"]["R0"]
-    d = np.linspace(0.8, 0.999 * r0, 5000)
-    energy = np.array([fene(v, k, r0)[0] + wca(v)[0] for v in d])
+    k, lmax = config["axis"]["k"], config["axis"]["lmax"]
+    d = np.linspace(0.8, 0.999 * lmax, 5000)
+    energy = np.array([fene(v, k, lmax)[0] + wca(v)[0] for v in d])
     p = d ** 2 * np.exp(-(energy - energy.min()))
     mean = np.sum(p * d) / np.sum(p)
     spread = np.sqrt(np.sum(p * (d - mean) ** 2) / np.sum(p))
@@ -155,7 +155,7 @@ def test_events_bigger_than_the_buffer(monkeypatch):
     monkeypatch.setattr(engine_module, "EVENTS_PER_BLOCK", 30)
     config = copy.deepcopy(DEFAULTS)
     config["sc"].update(kon1=1e3, d1=1e4, d2=1e4, kon2=1e3,
-                        koff_end=1e3)
+                        koff1=1e3)
     engine = make_engine(config)
     events, _ = engine.advance(2000)
     assert len(events) > 30

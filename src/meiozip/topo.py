@@ -3,7 +3,7 @@
 Chains never cross on their own (forces.py). Topo II cuts one DNA
 segment, lets another one through and seals the cut again. Here, two
 beads of the axes that touch (closer than the WCA range) open a gate
-at a rate topo.rate: while the gate is open, their WCA is off and
+at a rate topo.kon: while the gate is open, their WCA is off and
 they can pass through each other, so can their bonds. The gate closes
 by itself as soon as the two beads are out of reach again: the WCA is
 never switched back on between beads that overlap.
@@ -31,8 +31,8 @@ def update_gates(x, neighbours, partner, p_open):
     """Close the gates of beads out of reach, open new ones.
 
     partner[i]: the bead facing bead i in its SC pair, never gated with it.
-    p_open = 1 - exp(-rate dt): chance that a touching pair opens a gate
-    during one step (rate: gate openings per contact, 1 / tau; dt, tau).
+    p_open = 1 - exp(-kon dt): chance that a touching pair opens a gate
+    during one step (kon: gate openings per contact, 1 / tau; dt, tau).
     Returns the number of gates opened.
     """
     gate = neighbours.gate

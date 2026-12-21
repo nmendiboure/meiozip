@@ -374,10 +374,10 @@ def plot_polymer(files):
 
     # Bond: P(l) ~ l^2 exp(-E(l) / kT), E = FENE + WCA (see forces.py)
     # (l: bond length, sigma; E in kT)
-    k, r0 = config["axis"]["k"], config["axis"]["R0"]
+    k, lmax = config["axis"]["k"], config["axis"]["lmax"]
     l = np.linspace(max(lengths.min() / bead_nm, 0.8),
-                    min(lengths.max() / bead_nm, 0.999 * r0), 300)
-    energy = np.array([fene(d, k, r0)[0] + wca(d)[0] for d in l])
+                    min(lengths.max() / bead_nm, 0.999 * lmax), 300)
+    energy = np.array([fene(d, k, lmax)[0] + wca(d)[0] for d in l])
     expected = l ** 2 * np.exp(-(energy - energy.min()))
     l = l * bead_nm
     expected /= np.trapezoid(expected, l)

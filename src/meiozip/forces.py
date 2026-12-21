@@ -4,13 +4,13 @@ Reduced units (see units.py): lengths in sigma (one bead), energies in
 kT, forces in kT / sigma. The model is the standard bead-spring polymer
 of Kremer et al., 1990, J Chem Phys:
 - WCA: hard beads, no two beads overlap (bonded or not)
-- FENE: axis bonds that can never stretch past R0
+- FENE: axis bonds that can never stretch past lmax
 - bending: stiffness of the axis
 plus the nuclear envelope (a WCA wall) and the springs of the SC links.
 
 Chains cannot pass through each other: two bonds can only cross if
-their 4 end beads come closer than about R0 / sqrt(2); with R0 = 1.3,
-that is 0.92, which costs > 70 kT of WCA energy (see the README).
+their 4 end beads come closer than about lmax / sqrt(2); with lmax = 1.3,
+that is 0.92, which costs > 70 kT of WCA energy (see docs/physics.md).
 
 Each add_* function adds its forces to f and returns its energy (the
 energy is only used by the tests, to check the forces).
@@ -29,11 +29,11 @@ SKIN = 0.4                    # extra reach of the neighbour list, sigma
 class ForceParams(NamedTuple):
     """All in reduced units: sigma, kT, kT / sigma^2."""
     fene_k: float        # FENE stiffness, kT / sigma^2
-    fene_r0: float       # FENE maximum bond length, sigma
+    fene_lmax: float     # FENE maximum bond length, sigma
     bending: float       # bending stiffness, kT
     wall_radius: float   # nucleus radius, sigma
     sc_k: float          # SC link spring, kT / sigma^2
-    sc_rest: float       # rest length of a closed SC pair, sigma
+    sc_l0: float         # rest length of a closed SC pair, sigma
 
 
 # Loops work on x, y, z one by one: no small arrays made inside a loop,
@@ -71,23 +71,23 @@ def wca(d):
 
 
 @njit(cache=True)
-def fene(d, k, r0):
+def fene(d, k, lmax):
     """FENE bond at length d. Returns (energy, tension).
 
-    U = -k r0^2 / 2 ln(1 - (d / r0)^2)
-    (k: stiffness, kT / sigma^2; r0: maximum length, sigma; d < r0)
-    Like a spring k when short, infinitely stiff near r0: the bond
-    never gets longer than r0. tension = dU/dd > 0 pulls the beads together.
+    U = -k lmax^2 / 2 ln(1 - (d / lmax)^2)
+    (k: stiffness, kT / sigma^2; lmax: maximum length, sigma; d < lmax)
+    Like a spring k when short, infinitely stiff near lmax: the bond
+    never gets longer than lmax. tension = dU/dd > 0 pulls the beads together.
     """
-    if d >= r0:
+    if d >= lmax:
         raise ValueError("an axis bond reached the FENE maximum length: "
                          "the time step is too large")
-    stretch = 1.0 - (d / r0) ** 2
-    return -0.5 * k * r0 * r0 * log(stretch), k * d / stretch
+    stretch = 1.0 - (d / lmax) ** 2
+    return -0.5 * k * lmax * lmax * log(stretch), k * d / stretch
 
 
 @njit(cache=True)
-def add_bonds(x, bonds, k, r0, f, tension):
+def add_bonds(x, bonds, k, lmax, f, tension):
     """The axis bonds: FENE + WCA, as in Kremer-Grest.
 
     tension[n] = net tension of bond n, kT / sigma: > 0 when stretched.
@@ -97,7 +97,7 @@ def add_bonds(x, bonds, k, r0, f, tension):
     for n in range(len(bonds)):
         a, b = bonds[n, 0], bonds[n, 1]
         d = distance(x, a, b)
-        e_fene, pull = fene(d, k, r0)
+        e_fene, pull = fene(d, k, lmax)
         e_wca, push = wca(d)
         tension[n] = pull - push
         pull_together(x, a, b, d, tension[n], f)
@@ -266,10 +266,10 @@ def compute_forces(x, bonds, angles, sc_pairs, sc_closed, params,
     """
     f[:] = 0.0
     p = params
-    energy = add_bonds(x, bonds, p.fene_k, p.fene_r0, f, tension)
+    energy = add_bonds(x, bonds, p.fene_k, p.fene_lmax, f, tension)
     energy += add_bending(x, angles, p.bending, f)
     update_neighbours(x, neighbours)
     energy += add_excluded_volume(x, neighbours, f)
     energy += add_wall(x, p.wall_radius, f)
-    energy += add_sc_links(x, sc_pairs, sc_closed, p.sc_k, p.sc_rest, f)
+    energy += add_sc_links(x, sc_pairs, sc_closed, p.sc_k, p.sc_l0, f)
     return energy

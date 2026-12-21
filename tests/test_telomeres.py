@@ -19,7 +19,7 @@ def seed_numba(seed):
 
 def chains_of(beads=(10, 8), circular=False):
     config = copy.deepcopy(DEFAULTS)
-    config["chromosomes"]["beads"] = list(beads)
+    config["chromosomes"]["n_beads"] = list(beads)
     config["chromosomes"]["circular"] = circular
     return make_chains(config, np.random.default_rng(1))
 

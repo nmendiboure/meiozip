@@ -1,8 +1,8 @@
 """Read the YAML config: every value not given takes its default.
 
-The names are short; the README has a table of what each one means,
-its unit and where its value comes from. The polymer (axis, physics.dt)
-is in reduced units, the rest in nm, s and pN: see units.py.
+The names are short; docs/model.md has a table of what each one means
+and its unit. The polymer (axis, physics.dt) is in reduced units, the
+rest in nm, s and pN: see units.py.
 The seed is not here: it is given to `meiozip run`, one seed = one cell.
 """
 
@@ -25,7 +25,7 @@ DEFAULTS = {
         "R": 1000,         # nm
     },
     "chromosomes": {
-        "beads": [20],     # beads per homolog, one number per pair
+        "n_beads": [20],   # beads per homolog, one number per pair
         "circular": False,
     },
     "start": {
@@ -33,20 +33,20 @@ DEFAULTS = {
     },
     "axis": {
         "k": 30.0,         # kT / sigma^2, FENE
-        "R0": 1.3,         # sigma, FENE
+        "lmax": 1.3,       # sigma, FENE
         "kappa": 2.0,      # kT
     },
     "telomeres": {
         "attached": "both",
         "mobility": 0.035,
         "rtm": {
-            "rate": 0.5,   # 1/s
+            "kon": 0.5,    # 1/s
             "F": 2.5,      # pN
-            "tau": 1.0,    # s
+            "t": 1.0,      # s
         },
     },
     "dsb": {
-        "per_pair": 1,
+        "n": 1,
         "beads": [],       # [[pair, bead], ...]
     },
     "sc": {
@@ -56,23 +56,23 @@ DEFAULTS = {
         "kon1": 0.1,       # 1/s
         "d2": 150,         # nm
         "kon2": 0.05,      # 1/s
-        "bonus": 1.0,
-        "koff_end": 0.01,  # 1/s
-        "koff_in": 0.0,    # 1/s
-        "x": 1.0,          # nm
-        "t_mature": None,  # s; None = never
+        "f_gap": 1.0,
+        "koff1": 0.01,     # 1/s, at an end
+        "koff2": 0.0,      # 1/s, inside
+        "xbell_off": 1.0,  # nm
+        "t_perm": None,    # s; None = never
     },
     "topo": {
-        "rate": 0.0,       # 1/s, per contact; 0 = no Topo II
+        "kon": 0.0,        # 1/s, per contact; 0 = no Topo II
     },
     "interference": {
         "enabled": False,
-        "x": 1.0,          # nm
+        "xbell_on": 1.0,   # nm
     },
     "run": {
-        "warmup": 30.0,    # s
-        "duration": 100.0, # s
-        "frames": 1000,
+        "t_warmup": 30.0,  # s
+        "t_run": 100.0,    # s
+        "n_frames": 1000,
     },
     "output": {
         "gsd": True,
@@ -111,10 +111,10 @@ def check(config):
             raise ValueError(f"{section}.{key} must be one of {allowed}")
 
     chromosomes = config["chromosomes"]
-    if not 1 <= len(chromosomes["beads"]) <= 3:
-        raise ValueError("chromosomes.beads: 1 to 3 pairs")
-    if min(chromosomes["beads"]) < 3:
-        raise ValueError("chromosomes.beads: at least 3 beads per homolog")
+    if not 1 <= len(chromosomes["n_beads"]) <= 3:
+        raise ValueError("chromosomes.n_beads: 1 to 3 pairs")
+    if min(chromosomes["n_beads"]) < 3:
+        raise ValueError("chromosomes.n_beads: at least 3 beads per homolog")
     if chromosomes["circular"] and config["telomeres"]["attached"] != "none":
         raise ValueError("circular chromosomes have no telomeres: "
                          "set telomeres.attached to none")
@@ -130,20 +130,20 @@ def check(config):
                          "telomeres.attached to none")
 
     for pair, bead in config["dsb"]["beads"]:
-        if not 0 <= pair < len(chromosomes["beads"]):
+        if not 0 <= pair < len(chromosomes["n_beads"]):
             raise ValueError(f"dsb.beads: no pair {pair}")
-        if not 0 <= bead < chromosomes["beads"][pair]:
+        if not 0 <= bead < chromosomes["n_beads"][pair]:
             raise ValueError(f"dsb.beads: pair {pair} has no bead {bead}")
 
     sc = config["sc"]
     if sc["d2"] > sc["d1"]:
         raise ValueError("sc.d2 must not be larger than sc.d1")
-    for name in ("kon1", "kon2", "koff_end", "koff_in"):
+    for name in ("kon1", "kon2", "koff1", "koff2"):
         if sc[name] < 0:
             raise ValueError(f"sc.{name} must be >= 0")
 
-    if config["topo"]["rate"] < 0:
-        raise ValueError("topo.rate must be >= 0")
+    if config["topo"]["kon"] < 0:
+        raise ValueError("topo.kon must be >= 0")
 
     if not 0 < config["telomeres"]["mobility"] <= 1:
         raise ValueError("telomeres.mobility must be > 0 and <= 1")
@@ -155,9 +155,9 @@ def check(config):
         raise ValueError("physics.dt must be > 0")
 
     # Hard beads of size 1 can only let two bonds cross if the bonds
-    # reach sqrt(2): R0 must stay below. Above 1, the bond can rest.
-    if not 1 < config["axis"]["R0"] < sqrt(2):
-        raise ValueError("axis.R0 must be > 1 and < sqrt(2) = 1.41, "
+    # reach sqrt(2): lmax must stay below. Above 1, the bond can rest.
+    if not 1 < config["axis"]["lmax"] < sqrt(2):
+        raise ValueError("axis.lmax must be > 1 and < sqrt(2) = 1.41, "
                          "or chains could cross")
 
 
