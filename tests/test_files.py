@@ -10,7 +10,12 @@ from meiozip.chains import make_chains
 from meiozip.config import DEFAULTS
 from meiozip.engine import Engine
 from meiozip.files import (
-    append_events, cell_path, create_h5, export_gsd, saved_config, write_frame,
+    append_events,
+    cell_path,
+    create_h5,
+    export_gsd,
+    saved_config,
+    write_frame,
 )
 from meiozip.start import make_start
 from meiozip.telomeres import attached_telomeres
