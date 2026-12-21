@@ -22,6 +22,7 @@ mamba activate meiozip
 |---|---|
 | `meiozip run -c configs/test.yaml` | runs one small cell in about a second, to check the install |
 | `meiozip run -c configs/yeast.yaml -s 3` | runs one cell with seed 3 |
+| `meiozip run -c configs/yeast.yaml -p -m` | same, plus the figures of this cell and the nucleus sphere |
 | `meiozip batch -c configs/yeast.yaml -n 100 -w 8` | runs cells 1 to 100, 8 at a time (one per core) |
 | `meiozip plot data/yeast` | draws the figures for every cell in the folder |
 | `pytest` | runs the tests |
@@ -30,6 +31,15 @@ Each seed gives a different cell. Results are written to
 `data/<config name>/cell_0001.h5` and so on. If a batch is interrupted,
 run the same command again and it picks up where it stopped. The same
 commands are set up in PyCharm's Run menu (folder `.run/`).
+
+Options of `run`:
+
+| Option | What it does | Without it |
+|---|---|---|
+| `-p`, `--plot` | draws the figures of this cell, in `plots/cell_0001/` | no figures |
+| `--plot-format png` | draws them in PNG (`pdf` or `png`); no need for `-p` | PDF |
+| `-g`, `--gsd` (`--no-gsd`) | writes the GSD for OVITO, or not | `output.gsd` of the config (on by default) |
+| `-m`, `--mesh` (`--no-mesh`) | writes the nucleus sphere next to the cell (needs Blender), or not | `output.mesh` of the config (off by default) |
 
 A config file only has to contain the values you want to change, like
 `configs/test.yaml`. `configs/yeast.yaml` lists every parameter;
@@ -58,8 +68,8 @@ in bead units (1 = 100 nm) and contains the axis and SC bonds. It starts
 with the warmup, then the run. Colour by `Charge` to tell the pairs
 apart.
 
-`meiozip plot FOLDER` writes these figures to `FOLDER/plots/`, as PDF and
-PNG:
+`meiozip plot FOLDER` writes these figures to `FOLDER/plots/`, as PDF, or
+as PNG with `--plot-format png`:
 
 | Figure | Question |
 |---|---|

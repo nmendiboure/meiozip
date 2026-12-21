@@ -28,6 +28,34 @@ def test_run(config, tmp_path, monkeypatch, capsys):
     assert "Saved in data/small/cell_0003.h5" in capsys.readouterr().out
 
 
+def test_run_plot_and_gsd(config, tmp_path):
+    main(["run", "-c", str(config), "-o", str(tmp_path / "a" / "cell.h5"),
+          "-p", "-g"])
+    assert (tmp_path / "a" / "cell.gsd").exists()   # though off in the config
+    plots = tmp_path / "a" / "plots" / "cell"
+    assert [p.suffix for p in plots.iterdir()] == [".pdf"] * 6
+
+
+def test_run_plot_format_turns_plot_on(config, tmp_path):
+    main(["run", "-c", str(config), "-o", str(tmp_path / "a" / "cell.h5"),
+          "--plot-format", "png"])
+    plots = tmp_path / "a" / "plots" / "cell"
+    assert [p.suffix for p in plots.iterdir()] == [".png"] * 6
+
+
+@pytest.mark.parametrize("in_config, option, made", [
+    ("false", ["-m"], True), ("true", ["--no-mesh"], False),
+    ("true", [], True), ("false", [], False)])
+def test_run_mesh(config, tmp_path, monkeypatch, in_config, option, made):
+    config.write_text(CONFIG + f"  mesh: {in_config}\n")
+    spheres = []
+    monkeypatch.setattr("meiozip.simulate.make_sphere",
+                        lambda radius, path: spheres.append(path))
+    main(["run", "-c", str(config), "-o", str(tmp_path / "a" / "cell.h5"),
+          *option])
+    assert spheres == ([tmp_path / "a" / "sphere_r1000nm.obj"] if made else [])
+
+
 def test_batch(config, tmp_path):
     folder = tmp_path / "out"
     main(["batch", "-c", str(config), "-n", "2", "-w", "1", "-o", str(folder)])

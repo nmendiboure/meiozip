@@ -11,7 +11,7 @@ import sys
 from pathlib import Path
 
 from meiozip.config import read_config
-from meiozip.plots import plot_folder
+from meiozip.plots import FORMATS, plot_cell, plot_folder
 from meiozip.files import cell_path
 from meiozip.simulate import simulate, simulate_many
 
@@ -30,11 +30,19 @@ def add_output(cmd, default):
                      help=f"default: {default}")
 
 
+def add_plot_format(cmd, default, note):
+    cmd.add_argument("--plot-format", choices=FORMATS, default=default,
+                     help=f"format of the figures {note}")
+
+
 def run(args):
     config = read_config(args.config)
     output = args.output or cell_path(default_folder(args.config), args.seed)
-    simulate(config, args.seed, output)
+    simulate(config, args.seed, output, gsd=args.gsd, mesh=args.mesh)
     print(f"Saved in {output}")
+    if args.plot or args.plot_format:
+        written = plot_cell(output, args.plot_format or "pdf")
+        print(f"Figures in {written[0].parent}")
 
 
 def add_run(commands):
@@ -44,6 +52,17 @@ def add_run(commands):
                      help="cell number: another seed, another cell "
                      "(default: %(default)s)")
     add_output(cmd, "data/<config>/cell_<seed>.h5")
+    cmd.add_argument("-p", "--plot", action="store_true",
+                     help="draw the figures of this cell")
+    add_plot_format(cmd, None, "(default: pdf); turns --plot on")
+    # Not given = None: the config decides (output.gsd, output.mesh)
+    on_off = argparse.BooleanOptionalAction
+    cmd.add_argument("-g", "--gsd", action=on_off,
+                     help="write the GSD for OVITO (default: output.gsd of "
+                     "the config)")
+    cmd.add_argument("-m", "--mesh", action=on_off,
+                     help="write the nucleus sphere, made by Blender "
+                     "(default: output.mesh of the config)")
     cmd.set_defaults(function=run)
 
 
@@ -77,7 +96,7 @@ def add_batch(commands):
 
 
 def plot(args):
-    written = plot_folder(args.folder, args.seed)
+    written = plot_folder(args.folder, args.seed, args.plot_format)
     print(f"Saved in {written[0].parent}")
 
 
@@ -86,6 +105,7 @@ def add_plot(commands):
     cmd.add_argument("folder", type=Path, help="folder of cell_*.h5")
     cmd.add_argument("-s", "--seed", type=int,
                      help="cell shown in the maps (default: the first)")
+    add_plot_format(cmd, "pdf", "(default: %(default)s)")
     cmd.set_defaults(function=plot)
 
 

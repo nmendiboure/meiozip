@@ -61,6 +61,7 @@ STYLE = {
     "pdf.fonttype": 42,   # text stays editable in Illustrator / Inkscape
 }
 
+FORMATS = ("pdf", "png")
 WIDTH = 3.4   # inches: one column of a journal page
 
 
@@ -206,7 +207,9 @@ def plot_pairing(files, window_s=30):
     ax.set_ylabel("Homologous loci (%)")
     ax.set_xlim(0, time_s[-1] / 60)
     ax.set_ylim(0, None)
-    ax.set_title(f"Pairing and synapsis  ·  {len(files)} cells")
+    cells = (f"cell {files[0].attrs['seed']}" if len(files) == 1
+             else f"{len(files)} cells")
+    ax.set_title(f"Pairing and synapsis  ·  {cells}")
     return fig
 
 
@@ -410,21 +413,10 @@ def plot_polymer(files):
 
 # ------------------------------------------------------------------ all
 
-def plot_folder(folder, seed=None, formats=("pdf", "png")):
-    """Draw the six figures into folder/plots/. Maps use cell `seed`
-    (default: the first cell). Return the files written."""
-    paths = cell_files(folder)
-    if not paths:
-        raise ValueError(f"no cell_*.h5 in {folder}")
-    if seed is not None:
-        map_path = Path(folder) / f"cell_{seed:04d}.h5"
-        if not map_path.exists():
-            raise ValueError(f"no {map_path}")
-    else:
-        map_path = paths[0]
-
-    out = Path(folder) / "plots"
-    out.mkdir(exist_ok=True)
+def draw_all(paths, map_path, out, fmt):
+    """The six figures of the cells in paths, written into out. Maps show
+    the cell map_path. fmt: one of FORMATS. Return the files written."""
+    out.mkdir(parents=True, exist_ok=True)
     written = []
     with mpl.rc_context(STYLE):
         files = [h5py.File(path) for path in paths]
@@ -442,9 +434,28 @@ def plot_folder(folder, seed=None, formats=("pdf", "png")):
             for file in files:
                 file.close()
         for name, fig in figures.items():
-            for ext in formats:
-                path = out / f"{name}.{ext}"
-                fig.savefig(path)
-                written.append(path)
+            path = out / f"{name}.{fmt}"
+            fig.savefig(path)
+            written.append(path)
             plt.close(fig)
     return written
+
+
+def plot_cell(path, fmt="pdf"):
+    """The figures of one cell only, into plots/<cell>/ next to its file."""
+    return draw_all([path], path, path.parent / "plots" / path.stem, fmt)
+
+
+def plot_folder(folder, seed=None, fmt="pdf"):
+    """The figures of all the cells of a folder, into folder/plots/. Maps
+    show cell `seed` (default: the first cell). Return the files written."""
+    paths = cell_files(folder)
+    if not paths:
+        raise ValueError(f"no cell_*.h5 in {folder}")
+    if seed is not None:
+        map_path = Path(folder) / f"cell_{seed:04d}.h5"
+        if not map_path.exists():
+            raise ValueError(f"no {map_path}")
+    else:
+        map_path = paths[0]
+    return draw_all(paths, map_path, Path(folder) / "plots", fmt)

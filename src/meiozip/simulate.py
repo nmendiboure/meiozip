@@ -31,8 +31,13 @@ def sphere_path(folder, config):
     return folder / f"sphere_r{config['nucleus']['R']}nm.obj"
 
 
-def simulate(config, seed, output, verbose=True):
-    """Simulate one cell. Same config + same seed = same cell."""
+def simulate(config, seed, output, verbose=True, gsd=None, mesh=None):
+    """Simulate one cell. Same config + same seed = same cell.
+
+    gsd, mesh: write these files or not; None = as the config says.
+    """
+    gsd = config["output"]["gsd"] if gsd is None else gsd
+    mesh = config["output"]["mesh"] if mesh is None else mesh
     rng = np.random.default_rng(seed)
     chains = make_chains(config, rng)
     x = make_start(config, rng)
@@ -74,10 +79,9 @@ def simulate(config, seed, output, verbose=True):
                       flush=True)
     unfinished.rename(output)
 
-    if config["output"]["gsd"]:
+    if gsd:
         export_gsd(output, output.with_suffix(".gsd"))
-    if config["output"]["mesh"] and not sphere_path(output.parent,
-                                                    config).exists():
+    if mesh and not sphere_path(output.parent, config).exists():
         # In beads, like the GSD
         make_sphere(config["nucleus"]["R"]
                     / config["units"]["b"],

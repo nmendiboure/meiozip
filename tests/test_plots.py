@@ -34,7 +34,7 @@ def folder(tmp_path_factory):
 
 
 def test_six_figures(folder):
-    written = plot_folder(folder, formats=("png",))
+    written = plot_folder(folder, fmt="png")
     assert sorted(p.stem for p in written) == [
         "distance_map", "msd", "pairing", "polymer", "tension_map",
         "tension_profile"]
@@ -45,6 +45,15 @@ def test_plot_command(folder, capsys):
     main(["plot", str(folder), "-s", "2"])
     assert "Saved in" in capsys.readouterr().out
     assert (folder / "plots" / "pairing.pdf").exists()
+
+
+def test_plot_format(folder):
+    png = folder / "plots" / "pairing.png"
+    png.unlink(missing_ok=True)
+    main(["plot", str(folder)])
+    assert not png.exists()        # pdf only by default
+    main(["plot", str(folder), "--plot-format", "png"])
+    assert png.exists()
 
 
 def test_missing_cell_gives_a_short_message(folder):
