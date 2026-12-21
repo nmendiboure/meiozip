@@ -61,7 +61,8 @@ def test_telomeres_on_the_engine_sphere(shape):
     config = config_with(shape)
     _, ends = telomeres(config)
     np.testing.assert_allclose(np.linalg.norm(ends, axis=1),
-                               config["nucleus"]["R"] - config["units"]["b"] / 2)
+                               config["nucleus"]["R"]
+                               - config["units"]["b"] / 2)
 
 
 def test_walk_telomeres_as_far_apart_as_a_random_chain():
@@ -70,7 +71,8 @@ def test_walk_telomeres_as_far_apart_as_a_random_chain():
     _, ends = telomeres(config)
     apart = np.linalg.norm(ends[1::2] - ends[::2], axis=1)
     beads = np.repeat(config["chromosomes"]["n_beads"], 2)
-    np.testing.assert_allclose(apart, np.sqrt(beads - 1) * config["units"]["b"])
+    np.testing.assert_allclose(apart,
+                               np.sqrt(beads - 1) * config["units"]["b"])
 
 
 def test_bouquet_telomeres_in_the_cap():

@@ -1,17 +1,6 @@
-"""Result files: one HDF5 per cell, and GSD to look at it in OVITO.
+"""Result files: one HDF5 per cell, and a GSD to watch it in OVITO.
 
-The HDF5 is in nm; the GSD is in beads (1 = bead_nm), so that OVITO's
-default bond width shows the bonds.
-
-Inside the HDF5 (lengths in nm, forces in pN, times in s):
-- what does not change: chain, pair, position, bead_type, partner,
-  bonds, angles, sc_pairs, sc_dsb, tethered
-- one row per frame: time_s, positions, sc_closed, sc_permanent, and
-  tension, the mean tension of each axis bond since the frame before
-- events: one row per SC change (step, SC pair, code), see event_names;
-  time = step * dt_s
-- warmup/: the frames of the warmup (time_s from -t_warmup to 0, positions),
-  left out of the plots; the GSD shows them first
+The HDF5 is in nm, pN and s; its datasets are listed in the README.
 """
 
 from importlib.metadata import version
@@ -24,13 +13,19 @@ from meiozip.chains import TYPE_NAMES
 from meiozip.units import make_units
 from meiozip.zipper import EVENT_NAMES
 
+GSD_DIAMETER = 0.6   # beads drawn smaller than they are, to see the bonds
+
 
 def cell_path(folder, seed):
     return folder / f"cell_{seed:04d}.h5"
 
 
+###############################################################################
+# Write the HDF5
+###############################################################################
+
 def create_h5(path, config, seed, chains, tethered, n_warmup_frames=0):
-    """Create the file and write all that does not change over time."""
+    """Create the file and write what does not change over time."""
     n_frames = config["run"]["n_frames"]
     n_beads = len(chains.chain)
     n_pairs = len(chains.sc_pairs)
@@ -42,6 +37,7 @@ def create_h5(path, config, seed, chains, tethered, n_warmup_frames=0):
         file[name] = getattr(chains, name)
     file["tethered"] = tethered
 
+    # One row per frame
     def per_frame(name, shape, dtype):
         file.create_dataset(name, (n_frames, *shape), dtype,
                             chunks=(1, *shape), compression="gzip")
@@ -51,8 +47,10 @@ def create_h5(path, config, seed, chains, tethered, n_warmup_frames=0):
     per_frame("sc_permanent", (n_pairs,), bool)
     per_frame("tension", (n_bonds,), np.float32)
     file.create_dataset("time_s", (n_frames,), float)
+    # One row per SC event: (step, SC pair, code)
     file.create_dataset("events", (0, 3), np.int64, maxshape=(None, 3),
                         chunks=(1024, 3))
+    # The warmup, apart
     file.create_dataset("warmup/positions", (n_warmup_frames, n_beads, 3),
                         np.float32, compression="gzip",
                         chunks=(1, n_beads, 3) if n_warmup_frames else None)
@@ -81,7 +79,7 @@ def write_frame(file, frame, time_s, positions_nm, state, tension):
     file["tension"][frame] = tension
 
 
-def write_warmup_frame(file, frame, time_s, positions_nm):
+def write_warmup(file, frame, time_s, positions_nm):
     """Save frame number `frame` of the warmup (time_s <= 0)."""
     file["warmup/time_s"][frame] = time_s
     file["warmup/positions"][frame] = positions_nm
@@ -95,21 +93,30 @@ def append_events(file, events):
     dataset[n:] = events
 
 
-def read_config(path):
-    """Settings used to simulate a cell."""
+###############################################################################
+# Read the HDF5
+###############################################################################
+
+def config_of(file):
+    """The config a cell was simulated with, from its open file."""
+    return yaml.safe_load(file.attrs["config"])
+
+
+def saved_config(path):
+    """The same, from the path of the file."""
     with h5py.File(path) as file:
-        return yaml.safe_load(file.attrs["config"])
+        return config_of(file)
 
 
-GSD_DIAMETER = 0.6   # beads drawn smaller than they are, to see the bonds
-
+###############################################################################
+# GSD, for OVITO
+###############################################################################
 
 def export_gsd(h5_path, gsd_path):
-    """Convert a result to GSD, for OVITO. Lengths are in beads.
+    """Convert a result to GSD: the warmup, then the run.
 
-    Frames: the warmup first (no SC), then the run.
-    Bonds: "axis" between neighbours, "sc" for each closed SC pair.
-    Charge = pair number + 1, to color the beads by "Charge" in OVITO.
+    Lengths are in beads, so that the default bond width of OVITO works.
+    Charge = pair number + 1, to color the pairs in OVITO.
     """
     import gsd.hoomd
 
@@ -117,6 +124,7 @@ def export_gsd(h5_path, gsd_path):
         bead_nm = file.attrs["bead_nm"]
         warmup = file["warmup/positions"][:]
         positions = np.concatenate([warmup, file["positions"][:]]) / bead_nm
+        # No SC during the warmup
         no_sc = np.zeros((len(warmup), file["sc_closed"].shape[1]), bool)
         closed = np.concatenate([no_sc, file["sc_closed"][:]])
         bonds = file["bonds"][:]
@@ -128,6 +136,7 @@ def export_gsd(h5_path, gsd_path):
 
     with gsd.hoomd.open(gsd_path, "w") as out:
         for step, xyz in enumerate(positions):
+            # Bonds drawn: the axes, and the SC pairs closed at that time
             links = sc_pairs[closed[step]]
             frame = gsd.hoomd.Frame()
             frame.configuration.step = step

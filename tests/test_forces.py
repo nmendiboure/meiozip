@@ -4,7 +4,7 @@ import numpy as np
 import pytest
 
 from meiozip.forces import (
-    CUTOFF, ForceParams, add_bonds, add_excluded_volume, add_wall,
+    CUTOFF, ForceParams, add_bonds, add_wca, add_wall,
     compute_forces, fene, make_neighbours, update_neighbours, wca,
 )
 
@@ -150,8 +150,8 @@ def test_neighbour_list_gives_the_same_push_as_all_pairs():
         update_neighbours(x, neighbours)
         remade += neighbours.x_ref[0, 0] != before
         f_list, f_all = np.zeros_like(x), np.zeros_like(x)
-        e_list = add_excluded_volume(x, neighbours, f_list)
-        e_all = add_excluded_volume(x, every_pair, f_all)
+        e_list = add_wca(x, neighbours, f_list)
+        e_all = add_wca(x, every_pair, f_all)
         assert e_list == pytest.approx(e_all)
         np.testing.assert_allclose(f_list, f_all, atol=1e-9)
     listed = {tuple(p) for p in neighbours.pairs[:neighbours.count[0]]}

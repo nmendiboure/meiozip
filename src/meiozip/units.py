@@ -1,29 +1,17 @@
-"""Reduced units: the engine computes with sigma = kT = D = 1.
-
-Three physical values, in the `units` section of the config, set them:
-    sigma = b         size of a bead, nm
-    energy = kT       thermal energy, pN nm
-    tau = b^2 / D     time for a free bead to diffuse its own size, s
-(D: diffusion coefficient of a free bead, nm^2/s)
-Every other unit follows: force kT / b (pN), stiffness kT / b^2 (pN/nm),
-rate 1 / tau (1/s). A Brownian engine has no mass, so these three are all.
-
-The config gives the polymer (axis, physics.dt) in reduced units and the
-biology (nucleus, telomeres, SC, durations) in nm, s and pN. All the
-conversions go through this file, in and out.
-"""
+"""Reduced units: inside the engine, sigma = kT = D = 1."""
 
 from typing import NamedTuple
 
 
 class Units(NamedTuple):
-    b: float    # nm
-    kT: float   # pN nm
-    D: float    # nm^2/s
+    """The three values that set all the units (section `units`)."""
+    b: float    # bead size, nm: the length unit, sigma
+    kT: float   # thermal energy, pN nm: the energy unit
+    D: float    # diffusion of a free bead, nm^2/s
 
     @property
     def tau(self):
-        """Time unit, s."""
+        """The time unit, s: a free bead diffuses its own size, b^2 / D."""
         return self.b ** 2 / self.D
 
     # Physical -> reduced

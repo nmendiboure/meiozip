@@ -7,7 +7,7 @@ import numpy as np
 from meiozip.chains import make_chains
 from meiozip.config import read_config
 from meiozip.engine import Engine
-from meiozip.forces import add_excluded_volume, make_neighbours, update_neighbours
+from meiozip.forces import add_wca, make_neighbours, update_neighbours
 from meiozip.start import make_start
 from meiozip.telomeres import attached_telomeres
 from meiozip.topo import update_gates
@@ -29,10 +29,10 @@ def test_open_gate_switches_the_wca_off():
     x = np.array([[0.0, 0, 0], [0.9, 0, 0]])   # overlapping a little
     neighbours = free_beads(x)
     f = np.zeros_like(x)
-    assert add_excluded_volume(x, neighbours, f) > 0
+    assert add_wca(x, neighbours, f) > 0
     neighbours.gate[:] = [1, 0]
     f = np.zeros_like(x)
-    assert add_excluded_volume(x, neighbours, f) == 0
+    assert add_wca(x, neighbours, f) == 0
     assert not f.any()
 
 

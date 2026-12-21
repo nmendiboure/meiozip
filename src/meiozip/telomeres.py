@@ -1,9 +1,7 @@
 """Telomeres on the envelope, and their rapid movements (RTM).
 
-RTM: actin cables outside the nucleus drag the attached telomeres along
-the envelope (Koszul et al., 2008, Cell). Here, each attached telomere
-starts a kick at a random time, then is pushed for a while in one
-direction, along the envelope.
+RTM: actin cables outside the nucleus drag the telomeres along the
+envelope (Koszul et al., 2008, Cell). Here, random kicks.
 """
 
 from math import exp, sqrt
@@ -15,7 +13,7 @@ from meiozip.chains import TELOMERE
 
 
 def attached_telomeres(chains, attached, rng):
-    """Beads held on the envelope: both ends, one (drawn by rng) or none."""
+    """Beads held on the envelope: both ends, one at random, or none."""
     if attached == "none" or chains.circular:
         return np.zeros(0, np.int64)
     telomeres = []
@@ -32,20 +30,17 @@ def attached_telomeres(chains, attached, rng):
 @njit(cache=True)
 def add_rtm(x, tethered, kick_dir, kick_left, rate, force, kick_steps, dt,
             f):
-    """Start, push and stop the RTM kicks. Changes kick_dir and kick_left.
+    """Push the telomeres being kicked, and start new kicks at random.
 
     kick_dir (n, 3): direction of each telomere's kick
     kick_left (n): steps left to the kick, 0 = no kick
-    kick_steps: steps of a kick (duration / dt, counted in steps so that
-    rounding errors cannot make it one step longer)
-    A kick starts with p = 1 - exp(-rate dt)
-    (rate: kicks per unit time; p does not depend on dt for small dt,
-    the mean waiting time is 1 / rate). Reduced units, as in the
-    engine: rate in 1 / tau, force in kT / sigma, dt in tau.
     """
+    # Chance that a kick starts during this step
     p_start = 1.0 - exp(-rate * dt)
     for t in range(len(tethered)):
         i = tethered[t]
+
+        # Start a kick, in a random direction
         if kick_left[t] == 0 and np.random.random() < p_start:
             for axis in range(3):
                 kick_dir[t, axis] = np.random.normal()
@@ -63,6 +58,8 @@ def add_rtm(x, tethered, kick_dir, kick_left, rate, force, kick_steps, dt,
             kick_dir[t, axis] -= outward * x[i, axis]
             size += kick_dir[t, axis] ** 2
         size = sqrt(size)
+
+        # Push
         for axis in range(3):
             kick_dir[t, axis] /= size
             f[i, axis] += force * kick_dir[t, axis]

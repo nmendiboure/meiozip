@@ -1,19 +1,10 @@
 """The forces on the beads: a Kremer-Grest bead chain.
 
-Reduced units (see units.py): lengths in sigma (one bead), energies in
-kT, forces in kT / sigma. The model is the standard bead-spring polymer
-of Kremer et al., 1990, J Chem Phys:
-- WCA: hard beads, no two beads overlap (bonded or not)
-- FENE: axis bonds that can never stretch past lmax
-- bending: stiffness of the axis
-plus the nuclear envelope (a WCA wall) and the springs of the SC links.
+Reduced units: lengths in sigma, energies in kT, forces in kT / sigma.
+The equations and why chains never cross are in docs/physics.md.
 
-Chains cannot pass through each other: two bonds can only cross if
-their 4 end beads come closer than about lmax / sqrt(2); with lmax = 1.3,
-that is 0.92, which costs > 70 kT of WCA energy (see docs/physics.md).
-
-Each add_* function adds its forces to f and returns its energy (the
-energy is only used by the tests, to check the forces).
+Each add_* function adds its forces to f and returns its energy (only
+used by the tests, to check the forces).
 """
 
 from math import inf, log, sqrt
@@ -22,12 +13,11 @@ from typing import NamedTuple
 import numpy as np
 from numba import njit
 
-CUTOFF = 2.0 ** (1.0 / 6.0)   # WCA range, sigma: at this distance U = 0
+CUTOFF = 2.0 ** (1.0 / 6.0)   # WCA range, sigma: no force beyond
 SKIN = 0.4                    # extra reach of the neighbour list, sigma
 
 
 class ForceParams(NamedTuple):
-    """All in reduced units: sigma, kT, kT / sigma^2."""
     fene_k: float        # FENE stiffness, kT / sigma^2
     fene_lmax: float     # FENE maximum bond length, sigma
     bending: float       # bending stiffness, kT
@@ -36,8 +26,12 @@ class ForceParams(NamedTuple):
     sc_l0: float         # rest length of a closed SC pair, sigma
 
 
-# Loops work on x, y, z one by one: no small arrays made inside a loop,
-# which would be slow.
+###############################################################################
+# Tools
+#
+# Loops go over x, y, z one by one: small arrays made inside a loop would
+# be slow.
+###############################################################################
 
 @njit(cache=True)
 def distance(x, a, b):
@@ -47,23 +41,21 @@ def distance(x, a, b):
 
 @njit(cache=True)
 def pull_together(x, a, b, d, tension, f):
-    """Force of size tension along the line a-b: > 0 pulls a and b together."""
+    """Pull a and b toward each other (tension > 0) or push them apart."""
     for axis in range(3):
         pull = tension * (x[b, axis] - x[a, axis]) / d
         f[a, axis] += pull
         f[b, axis] -= pull
 
 
+###############################################################################
+# Energy and force between two beads
+###############################################################################
+
 @njit(cache=True)
 def wca(d):
-    """Hard-bead repulsion at distance d. Returns (energy, push).
-
-    U = 4 [(1/d)^12 - (1/d)^6] + 1   if d < 2^(1/6), else 0
-    (d: distance between the 2 bead centers, sigma; energy in kT)
-    It is the Lennard-Jones potential cut at its minimum and lifted by
-    1 kT, so that only its repulsive part is left (Weeks et al., 1971,
-    J Chem Phys). push = -dU/dd > 0 pushes the beads apart.
-    """
+    """Hard-bead repulsion at distance d. Returns (energy, push)."""
+    # U = 4 [(1/d)^12 - (1/d)^6] + 1, only when closer than CUTOFF
     if d >= CUTOFF:
         return 0.0, 0.0
     s6 = (1.0 / d) ** 6
@@ -72,26 +64,25 @@ def wca(d):
 
 @njit(cache=True)
 def fene(d, k, lmax):
-    """FENE bond at length d. Returns (energy, tension).
-
-    U = -k lmax^2 / 2 ln(1 - (d / lmax)^2)
-    (k: stiffness, kT / sigma^2; lmax: maximum length, sigma; d < lmax)
-    Like a spring k when short, infinitely stiff near lmax: the bond
-    never gets longer than lmax. tension = dU/dd > 0 pulls the beads together.
-    """
+    """Axis bond of length d. Returns (energy, tension)."""
     if d >= lmax:
         raise ValueError("an axis bond reached the FENE maximum length: "
                          "the time step is too large")
+    # U = -k lmax^2 / 2 ln(1 - (d / lmax)^2)
+    # Like a spring k when short, infinitely stiff near lmax
     stretch = 1.0 - (d / lmax) ** 2
     return -0.5 * k * lmax * lmax * log(stretch), k * d / stretch
 
 
+###############################################################################
+# Axis: bonds and bending
+###############################################################################
+
 @njit(cache=True)
 def add_bonds(x, bonds, k, lmax, f, tension):
-    """The axis bonds: FENE + WCA, as in Kremer-Grest.
+    """Axis bonds: FENE pull + WCA push.
 
-    tension[n] = net tension of bond n, kT / sigma: > 0 when stretched.
-    At rest the FENE pull and the WCA push cancel, near d = 0.95.
+    tension[n]: net tension of bond n, > 0 when stretched.
     """
     energy = 0.0
     for n in range(len(bonds)):
@@ -107,23 +98,20 @@ def add_bonds(x, bonds, k, lmax, f, tension):
 
 @njit(cache=True)
 def add_bending(x, angles, bending, f):
-    """Resistance to bending at the middle bead of each triplet a-b-c.
-
-    E = bending (1 - cos theta)
-    (bending: stiffness, kT; theta: angle between the bonds a->b and
-    b->c, 0 when straight. Persistence length = bending x bond length.)
-    """
+    """Resistance to bending at the middle bead of each triplet a-b-c."""
     energy = 0.0
     for n in range(len(angles)):
         a, b, c = angles[n, 0], angles[n, 1], angles[n, 2]
+        # Cosine of the angle theta between a->b and b->c, 0 if straight
         l1 = distance(x, a, b)
         l2 = distance(x, b, c)
         cos = 0.0
         for axis in range(3):
             cos += ((x[b, axis] - x[a, axis]) * (x[c, axis] - x[b, axis])
                     / (l1 * l2))
+        # E = bending (1 - cos theta)
         energy += bending * (1.0 - cos)
-        # Minus the slope of E for a and for c; b gets the opposite of both
+        # Its forces on a and c; b gets the opposite of both
         for axis in range(3):
             u1 = (x[b, axis] - x[a, axis]) / l1  # unit vector a->b
             u2 = (x[c, axis] - x[b, axis]) / l2  # unit vector b->c
@@ -135,23 +123,28 @@ def add_bending(x, angles, bending, f):
     return energy
 
 
+###############################################################################
+# Hard beads: WCA between beads that are not bonded
+#
+# Checking every pair at each step would be slow: we keep a list of the
+# pairs close enough to touch soon.
+###############################################################################
+
+class Neighbours(NamedTuple):
+    pairs: np.ndarray     # (room, 2) the pairs, the first `count` are used
+    count: np.ndarray     # (1,) number of pairs in the list
+    x_ref: np.ndarray     # (n_beads, 3) positions when the list was made
+    partners: np.ndarray  # (n_beads, 2) bonded beads, left out of the list
+    gate: np.ndarray      # (n_beads,) bead it may pass through (topo.py)
+
+
 def bond_partners(bonds, n_beads):
-    """(n_beads, 2) the beads bonded to each bead, -1 if none (chain end)."""
+    """(n_beads, 2) the beads bonded to each bead, -1 if none."""
     partners = np.full((n_beads, 2), -1, np.int64)
     for a, b in bonds:
         partners[a, 0 if partners[a, 0] < 0 else 1] = b
         partners[b, 0 if partners[b, 0] < 0 else 1] = a
     return partners
-
-
-class Neighbours(NamedTuple):
-    """Non-bonded pairs close enough to touch soon: only they are checked."""
-    pairs: np.ndarray     # (room, 2) the pairs, the first `count` are used
-    count: np.ndarray     # (1,) number of pairs in the list
-    x_ref: np.ndarray     # (n_beads, 3) positions when the list was made
-    partners: np.ndarray  # (n_beads, 2) bonded beads, left out of the list
-    gate: np.ndarray      # (n_beads,) Topo II: the bead each bead may pass
-                          # through, -1 if none (topo.py)
 
 
 def make_neighbours(bonds, n_beads):
@@ -168,11 +161,9 @@ def make_neighbours(bonds, n_beads):
 def update_neighbours(x, neighbours):
     """Remake the list if a bead moved more than SKIN / 2 since the last one.
 
-    Two beads can only come within CUTOFF if one of them moved by SKIN / 2:
-    until then, the pairs closer than CUTOFF + SKIN are all the pairs
-    that can touch. The result is the same as checking every pair.
-    Bonded pairs are left out: their WCA is in add_bonds.
+    Until then, no pair outside the list can touch.
     """
+    # Largest move (squared) since the list was made
     moved = 0.0
     for i in range(len(x)):
         d2 = 0.0
@@ -181,6 +172,8 @@ def update_neighbours(x, neighbours):
         moved = max(moved, d2)
     if moved <= (SKIN / 2) ** 2:
         return
+
+    # Keep all the pairs closer than reach, but not the bonded ones
     reach = CUTOFF + SKIN
     partners = neighbours.partners
     count = 0
@@ -197,9 +190,8 @@ def update_neighbours(x, neighbours):
 
 
 @njit(cache=True)
-def add_excluded_volume(x, neighbours, f):
-    """WCA between all non-bonded pairs of the neighbour list, except the
-    pairs with an open Topo II gate."""
+def add_wca(x, neighbours, f):
+    """WCA between the pairs of the list, except through a Topo II gate."""
     energy = 0.0
     for n in range(neighbours.count[0]):
         i, j = neighbours.pairs[n, 0], neighbours.pairs[n, 1]
@@ -213,19 +205,17 @@ def add_excluded_volume(x, neighbours, f):
     return energy
 
 
+###############################################################################
+# Envelope and SC links
+###############################################################################
+
 @njit(cache=True)
 def add_wall(x, radius, f):
-    """The envelope: WCA between each bead and a bead just outside it.
-
-    U = WCA(radius + 1/2 - r)
-    (r: distance of the bead center to the nucleus center, sigma;
-    radius + 1/2 - r: distance to a bead touching the envelope from
-    outside, at radius + 1/2. A bead center stays near radius - 1/2 or
-    further in, where its surface touches the envelope.)
-    """
+    """The envelope pushes the beads back inside."""
     energy = 0.0
     for i in range(len(x)):
         r = sqrt(x[i, 0] ** 2 + x[i, 1] ** 2 + x[i, 2] ** 2)
+        # WCA with a bead that would touch the envelope from outside
         d = radius + 0.5 - r
         if d >= CUTOFF:
             continue
@@ -241,21 +231,21 @@ def add_wall(x, radius, f):
 
 @njit(cache=True)
 def add_sc_links(x, sc_pairs, closed, k, rest, f):
-    """The springs of the closed SC pairs.
-
-    E = k / 2 (d - rest)^2
-    (k: stiffness, kT / sigma^2; d: distance of the 2 beads, sigma;
-    rest: rest length, sigma)
-    """
+    """Springs of the closed SC pairs."""
     energy = 0.0
     for n in range(len(sc_pairs)):
         if closed[n]:
             a, b = sc_pairs[n, 0], sc_pairs[n, 1]
+            # E = k / 2 (d - rest)^2
             d = distance(x, a, b)
             pull_together(x, a, b, d, k * (d - rest), f)
             energy += 0.5 * k * (d - rest) ** 2
     return energy
 
+
+###############################################################################
+# All the forces
+###############################################################################
 
 @njit(cache=True)
 def compute_forces(x, bonds, angles, sc_pairs, sc_closed, params,
@@ -269,7 +259,7 @@ def compute_forces(x, bonds, angles, sc_pairs, sc_closed, params,
     energy = add_bonds(x, bonds, p.fene_k, p.fene_lmax, f, tension)
     energy += add_bending(x, angles, p.bending, f)
     update_neighbours(x, neighbours)
-    energy += add_excluded_volume(x, neighbours, f)
+    energy += add_wca(x, neighbours, f)
     energy += add_wall(x, p.wall_radius, f)
     energy += add_sc_links(x, sc_pairs, sc_closed, p.sc_k, p.sc_l0, f)
     return energy

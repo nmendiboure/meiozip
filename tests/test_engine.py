@@ -8,7 +8,7 @@ import pytest
 from meiozip.chains import make_chains
 from meiozip.config import DEFAULTS
 from meiozip.engine import (
-    Engine, euler_move, leimkuhler_matthews_move, seed_numba,
+    Engine, euler_move, lm_move, seed_numba,
 )
 from meiozip.forces import fene, wca
 from meiozip.start import make_start
@@ -86,7 +86,7 @@ def test_leimkuhler_matthews_free_bead_msd():
     seed_numba(3)
     xi = np.random.default_rng(3).normal(size=(n, 3))
     for _ in range(steps):
-        leimkuhler_matthews_move(x, np.zeros((n, 3)), dt, np.sqrt(2 * dt),
+        lm_move(x, np.zeros((n, 3)), dt, np.sqrt(2 * dt),
                                  np.ones(n), xi)
     msd = np.mean(np.sum(x ** 2, axis=1))
     assert msd == pytest.approx(6 * dt * steps, rel=0.03)
@@ -94,7 +94,7 @@ def test_leimkuhler_matthews_free_bead_msd():
 
 def test_leimkuhler_matthews_drift_follows_the_force():
     x = np.zeros((2, 3))
-    leimkuhler_matthews_move(x, np.array([[100.0, 0, 0], [100.0, 0, 0]]),
+    lm_move(x, np.array([[100.0, 0, 0], [100.0, 0, 0]]),
                              1e-4, 0.0, np.array([1.0, 0.1]), np.zeros((2, 3)))
     np.testing.assert_allclose(x[:, 0], [1e-2, 1e-3])
 

@@ -1,15 +1,18 @@
 """Read the YAML config: every value not given takes its default.
 
-The names are short; docs/model.md has a table of what each one means
-and its unit. The polymer (axis, physics.dt) is in reduced units, the
-rest in nm, s and pN: see units.py.
-The seed is not here: it is given to `meiozip run`, one seed = one cell.
+docs/model.md explains each name. axis and physics.dt are in reduced
+units (see units.py), the rest in nm, s and pN.
 """
 
 import copy
 from math import sqrt
 
 import yaml
+
+
+###############################################################################
+# Default values and choices
+###############################################################################
 
 DEFAULTS = {
     "units": {
@@ -80,6 +83,7 @@ DEFAULTS = {
     },
 }
 
+
 CHOICES = {
     ("physics", "integrator"): ("euler", "leimkuhler_matthews"),
     ("start", "shape"): ("walk", "circular", "bouquet"),
@@ -87,29 +91,18 @@ CHOICES = {
 }
 
 
-def merge(defaults, given, where=""):
-    """Defaults overwritten by the given values. Unknown keys are refused."""
-    merged = copy.deepcopy(defaults)
-    for key, value in given.items():
-        if key not in defaults:
-            raise ValueError(f"unknown key in the config: {where}{key}")
-        default = defaults[key]
-        if isinstance(default, dict):
-            if not isinstance(value, dict):
-                raise ValueError(f"{where}{key} must be a section")
-            merged[key] = merge(default, value, f"{where}{key}.")
-        elif isinstance(default, float) and isinstance(value, str):
-            merged[key] = float(value)  # YAML reads 1e5 as text, not 1.0e5
-        else:
-            merged[key] = value
-    return merged
-
+###############################################################################
+# Checks
+###############################################################################
 
 def check(config):
+    """Refuse the values that make no sense."""
+    # Choices: only the known words
     for (section, key), allowed in CHOICES.items():
         if config[section][key] not in allowed:
             raise ValueError(f"{section}.{key} must be one of {allowed}")
 
+    # Chromosomes, and a start shape that suits them
     chromosomes = config["chromosomes"]
     if not 1 <= len(chromosomes["n_beads"]) <= 3:
         raise ValueError("chromosomes.n_beads: 1 to 3 pairs")
@@ -129,25 +122,26 @@ def check(config):
                          "start.shape to walk or bouquet, or "
                          "telomeres.attached to none")
 
+    # DSBs chosen by hand: on beads that exist
     for pair, bead in config["dsb"]["beads"]:
         if not 0 <= pair < len(chromosomes["n_beads"]):
             raise ValueError(f"dsb.beads: no pair {pair}")
         if not 0 <= bead < chromosomes["n_beads"][pair]:
             raise ValueError(f"dsb.beads: pair {pair} has no bead {bead}")
 
+    # SC and Topo II
     sc = config["sc"]
     if sc["d2"] > sc["d1"]:
         raise ValueError("sc.d2 must not be larger than sc.d1")
     for name in ("kon1", "kon2", "koff1", "koff2"):
         if sc[name] < 0:
             raise ValueError(f"sc.{name} must be >= 0")
-
     if config["topo"]["kon"] < 0:
         raise ValueError("topo.kon must be >= 0")
 
+    # Units and motion
     if not 0 < config["telomeres"]["mobility"] <= 1:
         raise ValueError("telomeres.mobility must be > 0 and <= 1")
-
     for name in ("b", "kT", "D"):
         if config["units"][name] <= 0:
             raise ValueError(f"units.{name} must be > 0")
@@ -159,6 +153,29 @@ def check(config):
     if not 1 < config["axis"]["lmax"] < sqrt(2):
         raise ValueError("axis.lmax must be > 1 and < sqrt(2) = 1.41, "
                          "or chains could cross")
+
+
+###############################################################################
+# Reading the YAML
+###############################################################################
+
+def merge(defaults, given, where=""):
+    """Defaults overwritten by the given values. Unknown keys are refused."""
+    merged = copy.deepcopy(defaults)
+    for key, value in given.items():
+        # A typo must not pass unseen
+        if key not in defaults:
+            raise ValueError(f"unknown key in the config: {where}{key}")
+        default = defaults[key]
+        if isinstance(default, dict):
+            if not isinstance(value, dict):
+                raise ValueError(f"{where}{key} must be a section")
+            merged[key] = merge(default, value, f"{where}{key}.")
+        elif isinstance(default, float) and isinstance(value, str):
+            merged[key] = float(value)  # YAML reads 1e5 as text, not 1.0e5
+        else:
+            merged[key] = value
+    return merged
 
 
 def read_config(path):

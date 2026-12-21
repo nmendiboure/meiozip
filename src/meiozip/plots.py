@@ -1,18 +1,8 @@
-"""Figures of a folder of cells (the output of `meiozip batch`).
+"""Figures of the simulated cells.
 
-Seven figures, one question each:
-- pairing: how fast do homologs pair and synapse? (all cells)
-- first_link: when does each chromosome pair get its first SC link?
-- distance_map: where along the chromosomes do they pair? (one cell)
-- tension_map: where along the axes is the tension? (one cell)
-- tension_profile: how far does the tension spread from an SC link?
-- msd: how mobile are the loci and the telomeres? (all cells)
-- polymer: are bond lengths and angles as the physics expects?
-
-Each measure_* function reads one cell; each plot_* function draws one
-figure. Lengths are shown in um, times in min. Bands around the means of
-tension_profile and first_link: 95 % confidence interval, one cell = one
-measure (the frames of a cell are alike: they do not count as many).
+The measure_* functions read one cell and return numbers. The plot_*
+functions draw one figure: some show one cell, others all the cells.
+Lengths are shown in um, times in min.
 """
 
 from pathlib import Path
@@ -21,15 +11,21 @@ import h5py
 import matplotlib as mpl
 import matplotlib.pyplot as plt
 import numpy as np
-import yaml
 from scipy.stats import t as student
 
 from meiozip.chains import AXIS
+from meiozip.files import config_of
 from meiozip.forces import fene, wca
 from meiozip.zipper import PIONEER
 
 PAIRED_NM = 200   # two homologous loci closer than this look paired
                   # (one spot in Lee et al., 2012, PLoS Genet)
+FORMATS = ("pdf", "png")
+
+
+###############################################################################
+# Style
+###############################################################################
 
 # Colors that stay distinct for color-blind readers
 BLUE = "#2F5D8C"
@@ -66,19 +62,12 @@ STYLE = {
     "pdf.fonttype": 42,   # text stays editable in Illustrator / Inkscape
 }
 
-FORMATS = ("pdf", "png")
 WIDTH = 3.4   # inches: one column of a journal page
 
 
-# ---------------------------------------------------------------- reading
-
-def cell_files(folder):
-    return sorted(Path(folder).glob("cell_*.h5"))
-
-
-def config_of(file):
-    return yaml.safe_load(file.attrs["config"])
-
+###############################################################################
+# Measures: from one cell to numbers
+###############################################################################
 
 def homolog_distance(file):
     """(frames, SC pairs) distance between facing beads, in nm."""
@@ -87,10 +76,13 @@ def homolog_distance(file):
     return np.linalg.norm(x[:, a] - x[:, b], axis=2)
 
 
-# -------------------------------------------------------------- measures
+def sc_pair_chromosome(file):
+    """Chromosome pair of each SC pair."""
+    return file["pair"][:][file["sc_pairs"][:, 0]]
+
 
 def measure_pairing(file):
-    """Share of loci paired (< PAIRED_NM) and of SC pairs closed, per frame."""
+    """% of loci paired and of SC pairs closed, at each frame."""
     paired = (homolog_distance(file) < PAIRED_NM).mean(axis=1)
     closed = file["sc_closed"][:].mean(axis=1)
     return file["time_s"][:], paired, closed
@@ -99,7 +91,7 @@ def measure_pairing(file):
 def measure_first_link(file):
     """Time (s) of the first SC link of each chromosome pair, inf if none."""
     step, sc_pair, code = file["events"][:].T
-    pair_of = file["pair"][:][file["sc_pairs"][:, 0]]
+    pair_of = sc_pair_chromosome(file)
     pioneer = code == PIONEER
     first = np.full(pair_of.max() + 1, np.inf)
     np.minimum.at(first, pair_of[sc_pair[pioneer]],
@@ -107,27 +99,10 @@ def measure_first_link(file):
     return first
 
 
-def measure_msd(file, lags):
-    """MSD (nm^2) at each lag (in frames), for inner loci and telomeres.
-
-    MSD(lag) = mean of |x(t + lag) - x(t)|^2 over all times t
-    Inner loci: axis beads; telomeres: the ones on the envelope.
+def link_distance(file):
+    """(frames, bonds) distance, in beads, from each axis bond to the nearest
+    closed SC pair of its chromosomes; inf if there is none.
     """
-    x = file["positions"][:]
-    inner = np.flatnonzero(file["bead_type"][:] == AXIS)
-    telomeres = file["tethered"][:]   # bead numbers already
-    msd = {"inner": [], "telomeres": []}
-    for lag in lags:
-        step2 = ((x[lag:] - x[:-lag]) ** 2).sum(axis=2)
-        msd["inner"].append(step2[:, inner].mean())
-        msd["telomeres"].append(step2[:, telomeres].mean()
-                                if len(telomeres) else np.nan)
-    return {name: np.array(values) for name, values in msd.items()}
-
-
-def link_distance_of_bonds(file):
-    """(frames, bonds) distance in beads from each axis bond to the nearest
-    closed SC pair of its own chromosome pair; inf if there is none."""
     bonds = file["bonds"][:]
     pair = file["pair"][:]
     position = file["position"][:].astype(float)
@@ -156,27 +131,51 @@ def link_distance_of_bonds(file):
     return out
 
 
-def measure_tension_profile(file, max_beads):
-    """Sum and count of the axis tension (pN) by distance to the nearest SC
-    link: bins of 1 bead from 0.5 to max_beads. Also the tension of the
-    frames with no link at all, for comparison."""
+def measure_tension(file, max_beads):
+    """Axis tension (pN) by distance to the nearest SC link.
+
+    Returns the mean at 0.5, 1.5... beads (nan if never seen), and the mean
+    of the frames without any link (nan if there are none).
+    """
     tension = file["tension"][:]
-    distance = link_distance_of_bonds(file)
-    no_link = ~file["sc_closed"][:].any(axis=1)
-    bins = np.floor(distance).astype(float)   # 0.5 -> 0, 1.5 -> 1 ...
+    # Sum and count of the tension in bins of 1 bead: 0.5 -> 0, 1.5 -> 1 ...
+    bins = np.floor(link_distance(file)).astype(float)
     keep = bins < max_beads
-    sums = np.bincount(bins[keep].astype(int), tension[keep],
-                       minlength=max_beads)
-    counts = np.bincount(bins[keep].astype(int), minlength=max_beads)
-    return sums, counts, tension[no_link].ravel()
+    bins = bins[keep].astype(int)
+    sums = np.bincount(bins, tension[keep], minlength=max_beads)
+    counts = np.bincount(bins, minlength=max_beads)
+    profile = np.full(max_beads, np.nan)
+    np.divide(sums, counts, where=counts > 0, out=profile)
+
+    no_link = ~file["sc_closed"][:].any(axis=1)
+    free = tension[no_link].mean() if no_link.any() else np.nan
+    return profile, free
+
+
+def measure_msd(file, lags):
+    """MSD (nm^2) at each lag (in frames), for inner loci and telomeres."""
+    x = file["positions"][:]
+    inner = np.flatnonzero(file["bead_type"][:] == AXIS)
+    telomeres = file["tethered"][:]   # bead numbers already
+    # MSD(lag) = mean of |x(t + lag) - x(t)|^2 over all times t
+    msd = {"inner": [], "telomeres": []}
+    for lag in lags:
+        step2 = ((x[lag:] - x[:-lag]) ** 2).sum(axis=2)
+        msd["inner"].append(step2[:, inner].mean())
+        msd["telomeres"].append(step2[:, telomeres].mean()
+                                if len(telomeres) else np.nan)
+    return {name: np.array(values) for name, values in msd.items()}
 
 
 def measure_polymer(file, every=10):
     """Bond lengths (nm) and bending angles (degrees, 0 = straight), from
-    one frame in `every` (nearby frames are alike)."""
+    one frame in `every`: nearby frames are alike.
+    """
+    # Lengths of the bonds i-j
     x = file["positions"][::every]
     i, j = file["bonds"][:].T
     lengths = np.linalg.norm(x[:, j] - x[:, i], axis=2).ravel()
+    # Angles between the bonds a->b and b->c
     a, b, c = file["angles"][:].T
     u = x[:, b] - x[:, a]
     v = x[:, c] - x[:, b]
@@ -186,33 +185,9 @@ def measure_polymer(file, every=10):
     return lengths, angles
 
 
-# ---------------------------------------------------------------- figures
-
-def label_end(ax, x, y, text, color):
-    """Write a curve's name at its right end: no legend box."""
-    ax.annotate(text, (x[-1], y[-1]), xytext=(4, 0),
-                textcoords="offset points", va="center", color=color,
-                fontweight="bold")
-
-
-def mean_ci(rows):
-    """Mean of the cells and half-width of its 95 % confidence interval.
-
-    rows (cells, points): one value per cell; nan = no value in this cell.
-    half-width = t s / sqrt(n)
-    (n: cells with a value; s: standard deviation between them; t: Student
-    factor for 95 %, 2.0 for many cells, larger for few). nan if n < 2.
-    """
-    rows = np.asarray(rows, float)
-    n = np.isfinite(rows).sum(axis=0)
-    mean = np.full(rows.shape[1], np.nan)
-    half = mean.copy()
-    some, many = n > 0, n > 1
-    mean[some] = np.nanmean(rows[:, some], axis=0)
-    half[many] = (student.ppf(0.975, n[many] - 1) / np.sqrt(n[many])
-                  * np.nanstd(rows[:, many], axis=0, ddof=1))
-    return mean, half
-
+###############################################################################
+# Statistics and drawing tools
+###############################################################################
 
 def smooth(values, window):
     """Running mean over `window` frames, along the last axis."""
@@ -222,9 +197,141 @@ def smooth(values, window):
     return np.apply_along_axis(np.convolve, -1, values, kernel, "valid")
 
 
+def mean_ci(rows):
+    """Mean of the cells and half-width of its 95 % confidence interval.
+
+    rows (cells, points): one value per cell, nan = no value.
+    """
+    rows = np.asarray(rows, float)
+    n = np.isfinite(rows).sum(axis=0)
+    # half-width = t s / sqrt(n)
+    # (n: cells with a value; s: standard deviation between them; t: Student
+    # factor, 2.0 for many cells, larger for few). nan with one cell only
+    mean = np.full(rows.shape[1], np.nan)
+    half = mean.copy()
+    some, many = n > 0, n > 1
+    mean[some] = np.nanmean(rows[:, some], axis=0)
+    half[many] = (student.ppf(0.975, n[many] - 1) / np.sqrt(n[many])
+                  * np.nanstd(rows[:, many], axis=0, ddof=1))
+    return mean, half
+
+
+def label_end(ax, x, y, text, color):
+    """Write a curve's name at its right end: no legend box."""
+    ax.annotate(text, (x[-1], y[-1]), xytext=(4, 0),
+                textcoords="offset points", va="center", color=color,
+                fontweight="bold")
+
+
+def time_bins(time_s, n_columns=300):
+    """Frames to average together so that a map has ~n_columns columns.
+
+    Returns (frames per column, frames used).
+    """
+    group = max(1, len(time_s) // n_columns)
+    n = len(time_s) // group * group
+    return group, n
+
+
+def average_frames(values, group, n):
+    return values[:n].reshape(n // group, group, -1).mean(axis=1)
+
+
+def stacked_axes(file, n_homologs=1):
+    """One panel per chromosome pair, its height = its length.
+
+    Returns the figure and a list of (panel, pair, its SC pairs).
+    """
+    pair_of = sc_pair_chromosome(file)
+    rows = [np.flatnonzero(pair_of == p) for p in np.unique(pair_of)]
+    heights = [len(sc) * n_homologs for sc in rows]
+    fig, axes = plt.subplots(
+        len(rows), 1, figsize=(WIDTH + 0.6, 0.6 + 0.035 * sum(heights)),
+        sharex=True, gridspec_kw={"height_ratios": heights, "hspace": 0.15})
+    return fig, list(zip(np.atleast_1d(axes), range(len(rows)), rows))
+
+
+def finish_map(fig, panels, image, title, bar_label):
+    """Labels, title and color bar of a map."""
+    axes = [ax for ax, _, _ in panels]
+    for ax, p, _ in panels:
+        ax.set_ylabel(f"chr {p + 1}", rotation=0, ha="right", va="center",
+                      labelpad=10)
+        ax.set_yticks([])
+        ax.spines[["left", "bottom"]].set_visible(False)
+        ax.tick_params(axis="x", length=0)
+    # The time axis, under the last panel only
+    axes[-1].spines["bottom"].set_visible(True)
+    axes[-1].tick_params(axis="x", length=3)
+    axes[-1].set_xlabel("Time (min)")
+    axes[0].set_title(title)
+    bar = fig.colorbar(image, ax=axes, shrink=0.6, aspect=15, pad=0.03)
+    bar.set_label(bar_label)
+    bar.outline.set_visible(False)
+
+
+###############################################################################
+# Figures of one cell: maps, chromosome position against time
+###############################################################################
+
+def plot_distance_map(file):
+    """Distance between homologous loci. Yellow = paired; the red marks on
+    the left are the DSBs.
+    """
+    time_s = file["time_s"][:]
+    group, n = time_bins(time_s)
+    distance = average_frames(homolog_distance(file), group, n) / 1000
+    dsb = file["sc_dsb"][:]
+    fig, panels = stacked_axes(file)
+    for ax, _, sc in panels:
+        image = ax.imshow(distance[:, sc].T, aspect="auto", origin="lower",
+                          cmap="viridis_r", vmin=0, vmax=1,
+                          interpolation="none",
+                          extent=(0, time_s[n - 1] / 60, -0.5, len(sc) - 0.5))
+        for bead in np.flatnonzero(dsb[sc]):
+            ax.plot(-0.012, bead, marker=">", color=RED, ms=4, clip_on=False,
+                    transform=ax.get_yaxis_transform())
+    finish_map(fig, panels, image,
+               f"Homolog distance  ·  cell {file.attrs['seed']}",
+               "Distance (µm)")
+    return fig
+
+
+def plot_tension_map(file):
+    """Axis tension of both homologs of each pair, A above B. Darker = more
+    stretched.
+    """
+    time_s = file["time_s"][:]
+    group, n = time_bins(time_s)
+    tension = average_frames(file["tension"][:], group, n)
+    chain_of = file["chain"][:][file["bonds"][:, 0]]
+    limit = np.percentile(tension, 99)   # the few extremes do not set colors
+    fig, panels = stacked_axes(file, n_homologs=2)
+    for ax, p, _ in panels:
+        a, b = 2 * p, 2 * p + 1          # the two homologs
+        block = np.vstack([tension[:, chain_of == b].T,
+                           tension[:, chain_of == a].T])
+        image = ax.imshow(block, aspect="auto", origin="lower", cmap="Reds",
+                          vmin=0, vmax=limit, interpolation="none",
+                          extent=(0, time_s[n - 1] / 60, 0, len(block)))
+        ax.axhline(len(block) / 2, color="white", lw=1.2)
+    finish_map(fig, panels, image,
+               f"Axis tension  ·  cell {file.attrs['seed']}", "Tension (pN)")
+    return fig
+
+
+###############################################################################
+# Figures of all the cells together
+#
+# files: one open HDF5 per cell; with a single file, they show that cell.
+# One cell = one measure: its frames are alike, they do not count as many
+# (except in plot_polymer, which pools all the bonds and angles).
+###############################################################################
+
 def plot_pairing(files, window_s=30):
-    """% of loci paired and % of SC closed against time, mean of the cells
-    and the spread between cells (25 to 75 %), smoothed over window_s."""
+    """% of loci paired and synapsed, smoothed over window_s. Band: the
+    middle half of the cells (25 to 75 %).
+    """
     rows = [measure_pairing(file) for file in files]
     time_s = rows[0][0]
     frame_s = time_s[1] - time_s[0]
@@ -249,8 +356,9 @@ def plot_pairing(files, window_s=30):
 
 
 def plot_first_link(files):
-    """% of chromosome pairs that already had a first SC link, against time.
-    Band: 95 % confidence interval of the mean of the cells."""
+    """% of chromosome pairs that already had a first SC link. Band: 95 %
+    confidence interval.
+    """
     end_s = files[0]["time_s"][-1]
     first = [measure_first_link(file) for file in files]
     time_s = np.linspace(0, end_s, 500)
@@ -270,111 +378,13 @@ def plot_first_link(files):
     return fig
 
 
-def per_pair_rows(file):
-    """For each chromosome pair: (pair, slice of its SC pairs)."""
-    sc_pair_of = file["pair"][:][file["sc_pairs"][:, 0]]
-    return [(p, np.flatnonzero(sc_pair_of == p))
-            for p in np.unique(sc_pair_of)]
-
-
-def stacked_axes(file, n_columns_per_pair=1):
-    """One row of panels per chromosome pair, height = its length."""
-    rows = per_pair_rows(file)
-    heights = [len(sc) * n_columns_per_pair for _, sc in rows]
-    fig, axes = plt.subplots(
-        len(rows), 1, figsize=(WIDTH + 0.6, 0.6 + 0.035 * sum(heights)),
-        sharex=True, gridspec_kw={"height_ratios": heights, "hspace": 0.15})
-    return fig, np.atleast_1d(axes), rows
-
-
-def time_bins(time_s, n_columns=300):
-    """Average neighbouring frames so a map has ~n_columns columns."""
-    group = max(1, len(time_s) // n_columns)
-    n = len(time_s) // group * group
-    return group, n
-
-
-def average_frames(values, group, n):
-    return values[:n].reshape(n // group, group, -1).mean(axis=1)
-
-
-def plot_distance_map(file):
-    """Distance between homologous loci, chromosome position x time.
-    Yellow = paired; the white ticks on the left mark the DSBs."""
-    time_s = file["time_s"][:]
-    group, n = time_bins(time_s)
-    distance = average_frames(homolog_distance(file), group, n) / 1000
-    dsb = file["sc_dsb"][:]
-    extent_x = (0, time_s[n - 1] / 60)
-    fig, axes, rows = stacked_axes(file)
-    for ax, (p, sc) in zip(axes, rows):
-        image = ax.imshow(distance[:, sc].T, aspect="auto", origin="lower",
-                          cmap="viridis_r", vmin=0, vmax=1,
-                          interpolation="none",
-                          extent=(*extent_x, -0.5, len(sc) - 0.5))
-        for bead in np.flatnonzero(dsb[sc]):
-            ax.plot(-0.012, bead, marker=">", color=RED, ms=4, clip_on=False,
-                    transform=ax.get_yaxis_transform())
-        ax.set_ylabel(f"chr {p + 1}", rotation=0, ha="right", va="center",
-                      labelpad=10)
-        ax.set_yticks([])
-        ax.spines[["left", "bottom"]].set_visible(False)
-        ax.tick_params(axis="x", length=0 if ax is not axes[-1] else 3)
-    axes[-1].spines["bottom"].set_visible(True)
-    axes[-1].set_xlabel("Time (min)")
-    axes[0].set_title(f"Homolog distance  ·  cell {file.attrs['seed']}")
-    bar = fig.colorbar(image, ax=axes, shrink=0.6, aspect=15, pad=0.03)
-    bar.set_label("Distance (µm)")
-    bar.outline.set_visible(False)
-    return fig
-
-
-def plot_tension_map(file):
-    """Axis tension, bond x time, both homologs of each pair (A above B).
-    Darker = more stretched."""
-    time_s = file["time_s"][:]
-    group, n = time_bins(time_s)
-    tension = average_frames(file["tension"][:], group, n)
-    chain_of = file["chain"][:][file["bonds"][:, 0]]
-    limit = np.percentile(tension, 99)
-    extent_x = (0, time_s[n - 1] / 60)
-    fig, axes, rows = stacked_axes(file, n_columns_per_pair=2)
-    for ax, (p, _) in zip(axes, rows):
-        a, b = 2 * p, 2 * p + 1
-        block = np.vstack([tension[:, chain_of == b].T,
-                           tension[:, chain_of == a].T])
-        image = ax.imshow(block, aspect="auto", origin="lower", cmap="Reds",
-                          vmin=0, vmax=limit, interpolation="none",
-                          extent=(*extent_x, 0, len(block)))
-        ax.axhline(len(block) / 2, color="white", lw=1.2)
-        ax.set_ylabel(f"chr {p + 1}", rotation=0, ha="right", va="center")
-        ax.set_yticks([])
-        ax.spines[["left", "bottom"]].set_visible(False)
-        ax.tick_params(axis="x", length=0 if ax is not axes[-1] else 3)
-    axes[-1].spines["bottom"].set_visible(True)
-    axes[-1].set_xlabel("Time (min)")
-    axes[0].set_title(f"Axis tension  ·  cell {file.attrs['seed']}")
-    bar = fig.colorbar(image, ax=axes, shrink=0.6, aspect=15, pad=0.03)
-    bar.set_label("Tension (pN)")
-    bar.outline.set_visible(False)
-    return fig
-
-
 def plot_tension_profile(files, max_beads=15):
-    """Mean axis tension against the distance to the nearest SC link.
-
-    One profile per cell, then their mean. Band: 95 % confidence interval.
-    With several cells, distances seen in one cell only are left out.
-    Dashed line: the tension when there is no link.
+    """Axis tension against the distance to the nearest SC link. Band: 95 %
+    confidence interval; dashed line: no link at all.
     """
-    profiles, free = [], []
-    for file in files:
-        sums, counts, no_link = measure_tension_profile(file, max_beads)
-        profiles.append(np.divide(sums, counts, where=counts > 0,
-                                  out=np.full(max_beads, np.nan)))
-        if no_link.size:
-            free.append(no_link.mean())
-        bead_nm = file.attrs["bead_nm"]
+    cells = [measure_tension(file, max_beads) for file in files]
+    profiles = [profile for profile, _ in cells]
+    free = [tension for _, tension in cells if np.isfinite(tension)]
     mean, half = mean_ci(profiles)
     fig, ax = plt.subplots(figsize=(WIDTH, 2.3))
     if free:
@@ -382,10 +392,11 @@ def plot_tension_profile(files, max_beads=15):
         ax.annotate("no link", (1, np.mean(free)), xycoords=("axes fraction",
                     "data"), xytext=(0, 4), textcoords="offset points",
                     ha="right", color=GREY)
+    # With several cells, leave out the distances seen in one cell only
     has = np.isfinite(profiles).sum(axis=0) >= min(2, len(files))
-    distance_um = (np.arange(max_beads) + 0.5) * bead_nm / 1000
     if has.any():
-        x, y, h = distance_um[has], mean[has], half[has]
+        x = (np.arange(max_beads) + 0.5) * files[0].attrs["bead_nm"] / 1000
+        x, y, h = x[has], mean[has], half[has]
         ax.fill_between(x, y - h, y + h, color=RED, alpha=0.18, lw=0)
         ax.plot(x, y, color=RED, marker="o", ms=3.5)
     ax.set_xlabel("Distance to the nearest SC link (µm)")
@@ -396,7 +407,7 @@ def plot_tension_profile(files, max_beads=15):
 
 
 def plot_msd(files):
-    """MSD against lag time, log-log, for inner loci and telomeres."""
+    """Mobility: mean squared displacement against lag time, log-log."""
     time_s = files[0]["time_s"][:]
     frame_s = time_s[1] - time_s[0]
     longest = max(1, len(time_s) // 4)   # longer lags have too few samples
@@ -420,8 +431,9 @@ def plot_msd(files):
 
 
 def plot_polymer(files):
-    """Histograms of bond lengths and bending angles. Dashed: a free chain,
-    with no tension (the tethered chains here are a bit stretched)."""
+    """Bond lengths and bending angles. Dashed: what the physics expects
+    for a free chain.
+    """
     lengths, angles = [], []
     for file in files:
         l, a = measure_polymer(file)
@@ -471,11 +483,15 @@ def plot_polymer(files):
     return fig
 
 
-# ------------------------------------------------------------------ all
+###############################################################################
+# Write the figures to files
+###############################################################################
 
 def draw_all(paths, map_path, out, fmt):
-    """The seven figures of the cells in paths, written into out. Maps show
-    the cell map_path. fmt: one of FORMATS. Return the files written."""
+    """Draw the seven figures of the cells in paths, into the folder out.
+
+    The maps show the cell map_path. Returns the files written.
+    """
     out.mkdir(parents=True, exist_ok=True)
     written = []
     with mpl.rc_context(STYLE):
@@ -503,14 +519,16 @@ def draw_all(paths, map_path, out, fmt):
 
 
 def plot_cell(path, fmt="pdf"):
-    """The figures of one cell only, into plots/<cell>/ next to its file."""
+    """The figures of one cell, into plots/<cell>/ next to its file."""
     return draw_all([path], path, path.parent / "plots" / path.stem, fmt)
 
 
 def plot_folder(folder, seed=None, fmt="pdf"):
-    """The figures of all the cells of a folder, into folder/plots/. Maps
-    show cell `seed` (default: the first cell). Return the files written."""
-    paths = cell_files(folder)
+    """The figures of all the cells of a folder, into folder/plots/.
+
+    seed: the cell shown in the maps (default: the first one).
+    """
+    paths = sorted(Path(folder).glob("cell_*.h5"))
     if not paths:
         raise ValueError(f"no cell_*.h5 in {folder}")
     if seed is not None:

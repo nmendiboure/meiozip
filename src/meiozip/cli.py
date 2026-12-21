@@ -1,8 +1,7 @@
-"""The `meiozip` command: `run` simulates one cell, `batch` many cells,
-`plot` draws the figures of a folder of cells.
+"""The `meiozip` command: `run` one cell, `batch` many cells, `plot` them.
 
-Each command is two functions: `run(args)` does the work, `add_run(commands)`
-declares its options.
+Each command is two functions: `add_run` declares its options, `run` does
+the work.
 """
 
 import argparse
@@ -12,14 +11,14 @@ import sys
 from pathlib import Path
 
 from meiozip.config import read_config
-from meiozip.plots import FORMATS, plot_cell, plot_folder
 from meiozip.files import cell_path
+from meiozip.plots import FORMATS, plot_cell, plot_folder
 from meiozip.simulate import simulate, simulate_many
 
 
-def default_folder(config_path):
-    return Path("data", config_path.stem)
-
+###############################################################################
+# Options shared by several commands
+###############################################################################
 
 def add_config(cmd):
     cmd.add_argument("-c", "--config", type=Path, required=True,
@@ -36,15 +35,14 @@ def add_plot_format(cmd, default, note):
                      help=f"format of the figures {note}")
 
 
-def run(args):
-    config = read_config(args.config)
-    output = args.output or cell_path(default_folder(args.config), args.seed)
-    simulate(config, args.seed, output, gsd=args.gsd, mesh=args.mesh)
-    print(f"Saved in {output}")
-    if args.plot or args.plot_format:
-        written = plot_cell(output, args.plot_format or "pdf")
-        print(f"Figures in {written[0].parent}")
+def default_folder(config_path):
+    """configs/yeast.yaml gives data/yeast."""
+    return Path("data", config_path.stem)
 
+
+###############################################################################
+# meiozip run: one cell
+###############################################################################
 
 def add_run(commands):
     cmd = commands.add_parser("run", help="simulate one cell")
@@ -67,38 +65,20 @@ def add_run(commands):
     cmd.set_defaults(function=run)
 
 
-def pick_cells(folder, n_cells, n):
-    """n of the cells 1 to n_cells, at random; all of them if n is larger.
-
-    The same batch always gives the same cells: running it again does not
-    pile up figures. Cells that failed have no file and are left out.
-    """
-    paths = [cell_path(folder, seed) for seed in range(1, n_cells + 1)]
-    paths = [path for path in paths if path.exists()]
-    return sorted(random.Random(0).sample(paths, min(n, len(paths))))
-
-
-def batch(args):
-    if args.plot < 0:
-        raise ValueError("--plot must be >= 0")
+def run(args):
     config = read_config(args.config)
-    folder = args.output or default_folder(args.config)
-    try:
-        failed = simulate_many(config, args.cells, folder, args.workers)
-    except KeyboardInterrupt:
-        sys.exit("\nStopped. Run the same command again to continue.")
-    except ValueError as error:
-        sys.exit(str(error))
-    print(f"Saved in {folder}")
-    for path in pick_cells(folder, args.cells, args.plot):
-        written = plot_cell(path, args.plot_format)
-        print(f"Figures in {written[0].parent}", flush=True)
-    if args.aggregate and len(failed) < args.cells:
-        written = plot_folder(folder, fmt=args.plot_format)
-        print(f"Figures of all the cells in {written[0].parent}")
-    if failed:
-        sys.exit(f"Failed cells: {failed}")
+    output = args.output or cell_path(default_folder(args.config), args.seed)
+    simulate(config, args.seed, output, gsd=args.gsd, mesh=args.mesh)
+    print(f"Saved in {output}")
+    # Asking for a format is asking for the figures
+    if args.plot or args.plot_format:
+        written = plot_cell(output, args.plot_format or "pdf")
+        print(f"Figures in {written[0].parent}")
 
+
+###############################################################################
+# meiozip batch: many cells
+###############################################################################
 
 def add_batch(commands):
     cmd = commands.add_parser("batch", help="simulate many cells")
@@ -122,10 +102,44 @@ def add_batch(commands):
     cmd.set_defaults(function=batch)
 
 
-def plot(args):
-    written = plot_folder(args.folder, args.seed, args.plot_format)
-    print(f"Saved in {written[0].parent}")
+def pick_cells(folder, n_cells, n):
+    """n cells at random among 1 to n_cells, all of them if n is larger.
 
+    The same batch always gives the same cells: running it again does not
+    pile up figures.
+    """
+    paths = [cell_path(folder, seed) for seed in range(1, n_cells + 1)]
+    paths = [path for path in paths if path.exists()]   # not the failed ones
+    return sorted(random.Random(0).sample(paths, min(n, len(paths))))
+
+
+def batch(args):
+    if args.plot < 0:
+        raise ValueError("--plot must be >= 0")
+    config = read_config(args.config)
+    folder = args.output or default_folder(args.config)
+    try:
+        failed = simulate_many(config, args.cells, folder, args.workers)
+    except KeyboardInterrupt:
+        sys.exit("\nStopped. Run the same command again to continue.")
+    except ValueError as error:
+        sys.exit(str(error))
+    print(f"Saved in {folder}")
+
+    # Figures: some cells one by one, then all together
+    for path in pick_cells(folder, args.cells, args.plot):
+        written = plot_cell(path, args.plot_format)
+        print(f"Figures in {written[0].parent}", flush=True)
+    if args.aggregate and len(failed) < args.cells:
+        written = plot_folder(folder, fmt=args.plot_format)
+        print(f"Figures of all the cells in {written[0].parent}")
+    if failed:
+        sys.exit(f"Failed cells: {failed}")
+
+
+###############################################################################
+# meiozip plot: the figures of a folder
+###############################################################################
 
 def add_plot(commands):
     cmd = commands.add_parser("plot", help="draw the figures of a folder")
@@ -135,6 +149,15 @@ def add_plot(commands):
     add_plot_format(cmd, "pdf", "(default: %(default)s)")
     cmd.set_defaults(function=plot)
 
+
+def plot(args):
+    written = plot_folder(args.folder, args.seed, args.plot_format)
+    print(f"Saved in {written[0].parent}")
+
+
+###############################################################################
+# Entry point
+###############################################################################
 
 def main(argv=None):
     parser = argparse.ArgumentParser(

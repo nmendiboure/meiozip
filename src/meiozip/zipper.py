@@ -1,16 +1,7 @@
-"""The synaptonemal complex (SC) as a 1D zipper over the SC pairs.
+"""The synaptonemal complex (SC): a zipper that closes pair by pair.
 
-An SC pair (bead i of A, bead i of B) is open or closed. Each step:
-- an open DSB pair closer than d1 closes at rate kon1: a pioneer link
-- an open pair next to a closed one, closer than d2, closes at rate kon2
-  (x sc.f_gap if both neighbours are closed: it fills a gap)
-- a closed pair opens at rate koff1 at the end of a closed stretch,
-  koff2 inside it; the tension of its link speeds this up (Bell)
-- a pioneer link closed for t_perm becomes permanent
-Every rate k becomes a chance p = 1 - exp(-k dt) for this step. All
-pairs are decided from the state at the start of the step, so the
-order of the loop does not matter.
-Reduced units, as in the engine: sigma, tau, kT = 1 (see units.py).
+An SC pair is bead i of homolog A facing bead i of homolog B. It is open
+or closed. Reduced units, as in the engine (see units.py).
 """
 
 from math import exp
@@ -25,25 +16,28 @@ PIONEER, ZIP, UNZIP, PERMANENT = 1, 2, 3, 4   # event codes
 EVENT_NAMES = ["", "pioneer", "zip", "unzip", "permanent"]
 
 
+###############################################################################
+# Parameters
+###############################################################################
+
 class ZipperParams(NamedTuple):
-    """Reduced units: sigma, 1 / tau, kT / sigma^2."""
-    d1: float               # sigma
-    kon1: float             # 1 / tau
-    d2: float               # sigma
-    kon2: float             # 1 / tau
-    f_gap: float
-    koff1: float            # 1 / tau
-    koff2: float            # 1 / tau
-    xbell_off: float        # sigma
-    sc_k: float             # kT / sigma^2, spring of a closed pair
-    sc_l0: float            # sigma
-    perm_steps: int         # -1 = never
-    interference: bool
-    xbell_on: float         # sigma
+    d1: float           # reach of a pioneer link, sigma
+    kon1: float         # rate of a pioneer link, 1 / tau
+    d2: float           # reach of zippering, sigma
+    kon2: float         # rate of zippering, 1 / tau
+    f_gap: float        # kon2 factor when filling a gap
+    koff1: float        # opening rate at the end of a stretch, 1 / tau
+    koff2: float        # opening rate inside a stretch, 1 / tau
+    xbell_off: float    # Bell length of koff1 and koff2, sigma
+    sc_k: float         # link stiffness, kT / sigma^2
+    sc_l0: float        # link rest length, sigma
+    perm_steps: int     # steps before a pioneer is permanent, -1 = never
+    interference: bool  # axis tension changes kon1
+    xbell_on: float     # Bell length of kon1, sigma
 
 
 def make_zipper_params(config, units):
-    """The SC section of the config (nm, 1/s, pN/nm) in reduced units."""
+    """The SC section of the config, in reduced units."""
     sc = config["sc"]
     dt = config["physics"]["dt"]   # tau
     perm_steps = (-1 if sc["t_perm"] is None
@@ -65,8 +59,12 @@ def make_zipper_params(config, units):
     )
 
 
+###############################################################################
+# Around each SC pair: its neighbours, the tension of the axes
+###############################################################################
+
 def sc_neighbours(chains):
-    """The SC pairs left and right of each SC pair; -1 past a chromosome end."""
+    """The SC pairs left and right of each SC pair, -1 past an end."""
     a = chains.sc_pairs[:, 0]
     pair = chains.pair[a]
     position = chains.position[a]
@@ -87,81 +85,105 @@ def sc_neighbours(chains):
 
 @njit(cache=True)
 def pair_axis_tension(tension, bonds, sc_pairs, n_beads, out):
-    """Mean tension of the axis bonds touching each SC pair, pN."""
+    """Mean tension of the axis bonds touching each SC pair, into out."""
+    # Add up the bonds touching each bead...
     total = np.zeros(n_beads)
     count = np.zeros(n_beads)
     for n in range(len(bonds)):
         for end in range(2):
             total[bonds[n, end]] += tension[n]
             count[bonds[n, end]] += 1
+    # ...then average over the two beads of each pair
     for k in range(len(sc_pairs)):
         a, b = sc_pairs[k, 0], sc_pairs[k, 1]
         out[k] = (total[a] + total[b]) / (count[a] + count[b])
 
 
+###############################################################################
+# Rates of one SC pair, its two beads at distance d
+###############################################################################
+
+@njit(cache=True)
+def pioneer_rate(d, has_dsb, axis_tension, p):
+    """An open pair with a DSB, closer than d1, closes at kon1."""
+    if not has_dsb or d >= p.d1:
+        return 0.0
+    if not p.interference:
+        return p.kon1
+    # Interference: kon1(T) = kon1 exp(-T x / kT)
+    # (T: axis tension around the DSB; x: xbell_on; kT = 1 here)
+    # x > 0: a stretched axis slows the pioneer link, x < 0: speeds it
+    return p.kon1 * exp(-axis_tension * p.xbell_on)
+
+
+@njit(cache=True)
+def zip_rate(d, closed_left, closed_right, p):
+    """An open pair next to a closed one, closer than d2, closes at kon2."""
+    if not (closed_left or closed_right) or d >= p.d2:
+        return 0.0
+    if closed_left and closed_right:
+        return p.kon2 * p.f_gap   # fills a gap
+    return p.kon2
+
+
+@njit(cache=True)
+def open_rate(d, closed_left, closed_right, p):
+    """A closed pair opens at koff1 (end of a stretch) or koff2 (inside)."""
+    koff = p.koff2 if closed_left and closed_right else p.koff1
+    # Bell law, a stretched link opens faster: koff(T) = koff exp(T x / kT)
+    # (T: tension of the link, > 0 if stretched; x: xbell_off; kT = 1 here)
+    tension = p.sc_k * (d - p.sc_l0)
+    return koff * exp(tension * p.xbell_off) if koff > 0.0 else 0.0
+
+
 @njit(cache=True)
 def chance(rate, dt):
-    """Chance that an event of this rate (1/s) happens during dt."""
+    """Chance that an event of this rate happens during dt."""
     return 1.0 - exp(-rate * dt)
 
+
+###############################################################################
+# One step of the zipper
+###############################################################################
 
 @njit(cache=True)
 def update_zipper(x, sc_pairs, sc_dsb, left, right, axis_tension,
                   closed, permanent, pioneer, closed_steps, params, dt, step,
                   events):
-    """One step of the zipper. Changes closed, permanent, pioneer, closed_steps.
+    """Open and close the SC pairs. Changes closed, permanent, pioneer and
+    closed_steps.
 
-    axis_tension: per SC pair, from pair_axis_tension (used for interference)
-    events (n_pairs, 3): filled with (step, SC pair, code)
-    Returns the number of events written.
+    axis_tension: tension around each SC pair (used by interference)
+    events: filled with (step, SC pair, code). Returns how many.
     """
     p = params
+    # Decide from the state at the start of the step: the order of the
+    # loop does not matter
     was = closed.copy()
     n_events = 0
     for k in range(len(sc_pairs)):
-        a, b = sc_pairs[k, 0], sc_pairs[k, 1]
+        if permanent[k]:
+            continue
+        d = distance(x, sc_pairs[k, 0], sc_pairs[k, 1])
         closed_left = left[k] >= 0 and was[left[k]]
         closed_right = right[k] >= 0 and was[right[k]]
-        code = 0
+        code = 0   # no event
 
         if was[k]:
-            if permanent[k]:
-                continue
             closed_steps[k] += 1
             if pioneer[k] and 0 <= p.perm_steps <= closed_steps[k]:
                 permanent[k] = True
                 code = PERMANENT
             else:
-                koff = p.koff2 if closed_left and closed_right else p.koff1
-                if koff > 0.0:
-                    # Bell law: koff(T) = koff0 exp(T x / kT)
-                    # (T: tension of the SC link, kT / sigma, > 0 when
-                    # stretched; x: xbell_off, sigma;
-                    # kT = 1 in reduced units)
-                    t = p.sc_k * (distance(x, a, b) - p.sc_l0)
-                    koff *= exp(t * p.xbell_off)
+                koff = open_rate(d, closed_left, closed_right, p)
                 if np.random.random() < chance(koff, dt):
                     closed[k] = False
                     pioneer[k] = False
                     closed_steps[k] = 0
                     code = UNZIP
         else:
-            d = distance(x, a, b)
-            kon_pioneer = 0.0
-            if sc_dsb[k] and d < p.d1:
-                kon_pioneer = p.kon1
-                if p.interference:
-                    # kon1(T) = kon1 exp(-T x / kT)
-                    # (T: mean axis tension around the DSB, kT / sigma;
-                    # x: xbell_on, sigma; x > 0: a stretched axis slows
-                    # the pioneer link, x < 0: speeds it; kT = 1)
-                    kon_pioneer *= exp(-axis_tension[k] * p.xbell_on)
-            kon_zip = 0.0
-            if (closed_left or closed_right) and d < p.d2:
-                kon_zip = p.kon2
-                if closed_left and closed_right:
-                    kon_zip *= p.f_gap
-            kon = kon_pioneer + kon_zip
+            kon_pioneer = pioneer_rate(d, sc_dsb[k], axis_tension[k], p)
+            kon = kon_pioneer + zip_rate(d, closed_left, closed_right, p)
             if kon > 0.0 and np.random.random() < chance(kon, dt):
                 closed[k] = True
                 closed_steps[k] = 0

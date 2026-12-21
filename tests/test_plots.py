@@ -7,7 +7,7 @@ import pytest
 from meiozip.cli import main
 from meiozip.chains import AXIS, TELOMERE
 from meiozip.plots import (
-    link_distance_of_bonds, mean_ci, measure_first_link, measure_msd,
+    link_distance, mean_ci, measure_first_link, measure_msd,
     plot_folder,
 )
 
@@ -91,7 +91,7 @@ def test_link_distance(folder):
     # The bond next to a closed pair is half a bead away from it
     with h5py.File(folder / "cell_0001.h5") as file:
         closed = file["sc_closed"][:]
-        distance = link_distance_of_bonds(file)
+        distance = link_distance(file)
         frame = int(np.argmax(closed.any(axis=1)))
         assert closed[frame].any(), "no SC link formed in the test cell"
         pair_of = file["pair"][:][file["sc_pairs"][:, 0]]

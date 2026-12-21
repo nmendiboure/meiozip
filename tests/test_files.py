@@ -10,7 +10,7 @@ from meiozip.chains import make_chains
 from meiozip.config import DEFAULTS
 from meiozip.engine import Engine
 from meiozip.files import (
-    append_events, cell_path, create_h5, export_gsd, read_config, write_frame,
+    append_events, cell_path, create_h5, export_gsd, saved_config, write_frame,
 )
 from meiozip.start import make_start
 from meiozip.telomeres import attached_telomeres
@@ -39,7 +39,7 @@ def test_write_read_and_export(tmp_path):
         last_x = engine.positions_nm.copy()
         last_closed = engine.state.closed.copy()
 
-    assert read_config(path) == config
+    assert saved_config(path) == config
     with h5py.File(path) as file:
         np.testing.assert_allclose(file["positions"][2], last_x, rtol=1e-6)
         assert np.array_equal(file["sc_closed"][2], last_closed)
