@@ -1,0 +1,106 @@
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "name": "run test",
+      "type": "debugpy",
+      "request": "launch",
+      "module": "meiozip",
+      "args": [
+        "run",
+        "-c",
+        "configs/test.yaml"
+      ],
+      "cwd": "${workspaceFolder}",
+      "env": {
+        "PYTHONPATH": "${workspaceFolder}/src",
+        "PYTHONUNBUFFERED": "1"
+      },
+      "console": "integratedTerminal"
+    },
+    {
+      "name": "plot test",
+      "type": "debugpy",
+      "request": "launch",
+      "module": "meiozip",
+      "args": [
+        "plot",
+        "data/test"
+      ],
+      "cwd": "${workspaceFolder}",
+      "env": {
+        "PYTHONPATH": "${workspaceFolder}/src",
+        "PYTHONUNBUFFERED": "1"
+      },
+      "console": "integratedTerminal"
+    },
+    {
+      "name": "run yeast",
+      "type": "debugpy",
+      "request": "launch",
+      "module": "meiozip",
+      "args": [
+        "run",
+        "-c",
+        "configs/yeast.yaml"
+      ],
+      "cwd": "${workspaceFolder}",
+      "env": {
+        "PYTHONPATH": "${workspaceFolder}/src",
+        "PYTHONUNBUFFERED": "1"
+      },
+      "console": "integratedTerminal"
+    },
+    {
+      "name": "batch yeast",
+      "type": "debugpy",
+      "request": "launch",
+      "module": "meiozip",
+      "args": [
+        "batch",
+        "-c",
+        "configs/yeast.yaml",
+        "-n",
+        "8",
+        "-w",
+        "8"
+      ],
+      "cwd": "${workspaceFolder}",
+      "env": {
+        "PYTHONPATH": "${workspaceFolder}/src",
+        "PYTHONUNBUFFERED": "1"
+      },
+      "console": "integratedTerminal"
+    },
+    {
+      "name": "plot yeast",
+      "type": "debugpy",
+      "request": "launch",
+      "module": "meiozip",
+      "args": [
+        "plot",
+        "data/yeast"
+      ],
+      "cwd": "${workspaceFolder}",
+      "env": {
+        "PYTHONPATH": "${workspaceFolder}/src",
+        "PYTHONUNBUFFERED": "1"
+      },
+      "console": "integratedTerminal"
+    },
+    {
+      "name": "tests",
+      "type": "debugpy",
+      "request": "launch",
+      "module": "pytest",
+      "args": [
+        "tests"
+      ],
+      "cwd": "${workspaceFolder}",
+      "env": {
+        "PYTHONPATH": "${workspaceFolder}/src"
+      },
+      "console": "integratedTerminal"
+    }
+  ]
+}
