@@ -6,7 +6,10 @@ import pytest
 
 from meiozip.cli import main
 from meiozip.chains import AXIS, TELOMERE
-from meiozip.plots import link_distance_of_bonds, measure_msd, plot_folder
+from meiozip.plots import (
+    link_distance_of_bonds, mean_ci, measure_first_link, measure_msd,
+    plot_folder,
+)
 
 CONFIG = """
 chromosomes:
@@ -34,11 +37,11 @@ def folder(tmp_path_factory):
     return out
 
 
-def test_six_figures(folder):
+def test_seven_figures(folder):
     written = plot_folder(folder, fmt="png")
     assert sorted(p.stem for p in written) == [
-        "distance_map", "msd", "pairing", "polymer", "tension_map",
-        "tension_profile"]
+        "distance_map", "first_link", "msd", "pairing", "polymer",
+        "tension_map", "tension_profile"]
     assert all(p.stat().st_size > 1000 for p in written)
 
 
@@ -60,6 +63,28 @@ def test_plot_format(folder):
 def test_missing_cell_gives_a_short_message(folder):
     with pytest.raises(SystemExit, match="no .*cell_0009.h5"):
         main(["plot", str(folder), "-s", "9"])
+
+
+def test_first_link(tmp_path):
+    # 2 pairs of 2 beads: SC pairs 0, 1 on pair 0 and 2, 3 on pair 1
+    with h5py.File(tmp_path / "cell.h5", "w") as file:
+        file.attrs["dt_s"] = 0.5
+        file["pair"] = [0, 0, 0, 0, 1, 1, 1, 1]
+        file["sc_pairs"] = [[0, 2], [1, 3], [4, 6], [5, 7]]
+        file["events"] = [[4, 1, 1], [6, 0, 2], [9, 1, 3], [10, 0, 1]]
+        assert measure_first_link(file).tolist() == [2.0, np.inf]
+        del file["events"]
+        file["events"] = np.zeros((0, 3), int)     # nothing happened
+        assert measure_first_link(file).tolist() == [np.inf, np.inf]
+
+
+def test_mean_ci():
+    mean, half = mean_ci([[1, 5, np.nan], [2, np.nan, np.nan],
+                          [3, np.nan, np.nan]])
+    np.testing.assert_allclose(mean, [2, 5, np.nan])
+    # 3 cells, s = 1: t = 4.303 for 2 degrees of freedom
+    np.testing.assert_allclose(half, [4.303 / np.sqrt(3), np.nan, np.nan],
+                               rtol=1e-3)
 
 
 def test_link_distance(folder):

@@ -1,7 +1,8 @@
 """Figures of a folder of cells (the output of `meiozip batch`).
 
-Six figures, one question each:
+Seven figures, one question each:
 - pairing: how fast do homologs pair and synapse? (all cells)
+- first_link: when does each chromosome pair get its first SC link?
 - distance_map: where along the chromosomes do they pair? (one cell)
 - tension_map: where along the axes is the tension? (one cell)
 - tension_profile: how far does the tension spread from an SC link?
@@ -9,7 +10,9 @@ Six figures, one question each:
 - polymer: are bond lengths and angles as the physics expects?
 
 Each measure_* function reads one cell; each plot_* function draws one
-figure. Lengths are shown in um, times in min.
+figure. Lengths are shown in um, times in min. Bands around the means of
+tension_profile and first_link: 95 % confidence interval, one cell = one
+measure (the frames of a cell are alike: they do not count as many).
 """
 
 from pathlib import Path
@@ -19,9 +22,11 @@ import matplotlib as mpl
 import matplotlib.pyplot as plt
 import numpy as np
 import yaml
+from scipy.stats import t as student
 
 from meiozip.chains import AXIS
 from meiozip.forces import fene, wca
+from meiozip.zipper import PIONEER
 
 PAIRED_NM = 200   # two homologous loci closer than this look paired
                   # (one spot in Lee et al., 2012, PLoS Genet)
@@ -89,6 +94,17 @@ def measure_pairing(file):
     paired = (homolog_distance(file) < PAIRED_NM).mean(axis=1)
     closed = file["sc_closed"][:].mean(axis=1)
     return file["time_s"][:], paired, closed
+
+
+def measure_first_link(file):
+    """Time (s) of the first SC link of each chromosome pair, inf if none."""
+    step, sc_pair, code = file["events"][:].T
+    pair_of = file["pair"][:][file["sc_pairs"][:, 0]]
+    pioneer = code == PIONEER
+    first = np.full(pair_of.max() + 1, np.inf)
+    np.minimum.at(first, pair_of[sc_pair[pioneer]],
+                  step[pioneer] * file.attrs["dt_s"])
+    return first
 
 
 def measure_msd(file, lags):
@@ -179,6 +195,25 @@ def label_end(ax, x, y, text, color):
                 fontweight="bold")
 
 
+def mean_ci(rows):
+    """Mean of the cells and half-width of its 95 % confidence interval.
+
+    rows (cells, points): one value per cell; nan = no value in this cell.
+    half-width = t s / sqrt(n)
+    (n: cells with a value; s: standard deviation between them; t: Student
+    factor for 95 %, 2.0 for many cells, larger for few). nan if n < 2.
+    """
+    rows = np.asarray(rows, float)
+    n = np.isfinite(rows).sum(axis=0)
+    mean = np.full(rows.shape[1], np.nan)
+    half = mean.copy()
+    some, many = n > 0, n > 1
+    mean[some] = np.nanmean(rows[:, some], axis=0)
+    half[many] = (student.ppf(0.975, n[many] - 1) / np.sqrt(n[many])
+                  * np.nanstd(rows[:, many], axis=0, ddof=1))
+    return mean, half
+
+
 def smooth(values, window):
     """Running mean over `window` frames, along the last axis."""
     if window <= 1:
@@ -210,6 +245,28 @@ def plot_pairing(files, window_s=30):
     cells = (f"cell {files[0].attrs['seed']}" if len(files) == 1
              else f"{len(files)} cells")
     ax.set_title(f"Pairing and synapsis  ·  {cells}")
+    return fig
+
+
+def plot_first_link(files):
+    """% of chromosome pairs that already had a first SC link, against time.
+    Band: 95 % confidence interval of the mean of the cells."""
+    end_s = files[0]["time_s"][-1]
+    first = [measure_first_link(file) for file in files]
+    time_s = np.linspace(0, end_s, 500)
+    # One row per cell: the % of its pairs linked before each time
+    rows = [100 * (cell[:, None] <= time_s).mean(axis=0) for cell in first]
+    mean, half = mean_ci(rows)
+    linked = np.concatenate(first) <= end_s
+    fig, ax = plt.subplots(figsize=(WIDTH, 2.3))
+    ax.fill_between(time_s / 60, np.clip(mean - half, 0, 100),
+                    np.clip(mean + half, 0, 100), color=RED, alpha=0.18, lw=0)
+    ax.plot(time_s / 60, mean, color=RED)
+    ax.set_xlabel("Time (min)")
+    ax.set_ylabel("Pairs with a first link (%)")
+    ax.set_xlim(0, end_s / 60)
+    ax.set_ylim(0, 100)
+    ax.set_title(f"First SC link  ·  {linked.sum()} of {len(linked)} pairs")
     return fig
 
 
@@ -305,29 +362,32 @@ def plot_tension_map(file):
 
 def plot_tension_profile(files, max_beads=15):
     """Mean axis tension against the distance to the nearest SC link.
-    Dashed line: the tension when there is no link."""
-    sums = np.zeros(max_beads)
-    counts = np.zeros(max_beads)
-    free = []
-    bead_nm = 1.0
+
+    One profile per cell, then their mean. Band: 95 % confidence interval.
+    With several cells, distances seen in one cell only are left out.
+    Dashed line: the tension when there is no link.
+    """
+    profiles, free = [], []
     for file in files:
-        s, c, f = measure_tension_profile(file, max_beads)
-        sums += s
-        counts += c
-        free.append(f)
+        sums, counts, no_link = measure_tension_profile(file, max_beads)
+        profiles.append(np.divide(sums, counts, where=counts > 0,
+                                  out=np.full(max_beads, np.nan)))
+        if no_link.size:
+            free.append(no_link.mean())
         bead_nm = file.attrs["bead_nm"]
-    free = np.concatenate(free)
+    mean, half = mean_ci(profiles)
     fig, ax = plt.subplots(figsize=(WIDTH, 2.3))
-    if free.size:
-        ax.axhline(free.mean(), color=GREY, lw=1, ls=(0, (4, 3)))
-        ax.annotate("no link", (1, free.mean()), xycoords=("axes fraction",
+    if free:
+        ax.axhline(np.mean(free), color=GREY, lw=1, ls=(0, (4, 3)))
+        ax.annotate("no link", (1, np.mean(free)), xycoords=("axes fraction",
                     "data"), xytext=(0, 4), textcoords="offset points",
                     ha="right", color=GREY)
-    has = counts > 0
+    has = np.isfinite(profiles).sum(axis=0) >= min(2, len(files))
     distance_um = (np.arange(max_beads) + 0.5) * bead_nm / 1000
     if has.any():
-        ax.plot(distance_um[has], sums[has] / counts[has], color=RED,
-                marker="o", ms=3.5)
+        x, y, h = distance_um[has], mean[has], half[has]
+        ax.fill_between(x, y - h, y + h, color=RED, alpha=0.18, lw=0)
+        ax.plot(x, y, color=RED, marker="o", ms=3.5)
     ax.set_xlabel("Distance to the nearest SC link (µm)")
     ax.set_ylabel("Axis tension (pN)")
     ax.set_xlim(0, None)
@@ -414,7 +474,7 @@ def plot_polymer(files):
 # ------------------------------------------------------------------ all
 
 def draw_all(paths, map_path, out, fmt):
-    """The six figures of the cells in paths, written into out. Maps show
+    """The seven figures of the cells in paths, written into out. Maps show
     the cell map_path. fmt: one of FORMATS. Return the files written."""
     out.mkdir(parents=True, exist_ok=True)
     written = []
@@ -424,6 +484,7 @@ def draw_all(paths, map_path, out, fmt):
             with h5py.File(map_path) as map_file:
                 figures = {
                     "pairing": plot_pairing(files),
+                    "first_link": plot_first_link(files),
                     "distance_map": plot_distance_map(map_file),
                     "tension_map": plot_tension_map(map_file),
                     "tension_profile": plot_tension_profile(files),

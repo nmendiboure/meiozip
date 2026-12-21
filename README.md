@@ -82,11 +82,16 @@ as PNG with `--plot-format png`:
 | Figure | Question |
 |---|---|
 | `pairing` | How fast do the homologs pair and synapse? (all cells) |
+| `first_link` | When does each chromosome pair get its first SC link? (all cells) |
 | `distance_map` | Where along the chromosomes does it happen? (one cell) |
 | `tension_map` | Where is the tension along the axes? (one cell) |
 | `tension_profile` | How far does the tension spread from an SC link? (all cells) |
 | `msd` | How mobile are loci and telomeres? (all cells) |
 | `polymer` | Do bond lengths and angles look as expected? (all cells) |
+
+The bands of `tension_profile` and `first_link` are 95 % confidence
+intervals, with one value per cell; the band of `pairing` holds the
+middle half of the cells (25 to 75 %).
 
 ## Code
 

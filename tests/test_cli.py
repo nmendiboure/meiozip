@@ -35,14 +35,14 @@ def test_run_plot_and_gsd(config, tmp_path):
           "-p", "-g"])
     assert (tmp_path / "a" / "cell.gsd").exists()   # though off in the config
     plots = tmp_path / "a" / "plots" / "cell"
-    assert [p.suffix for p in plots.iterdir()] == [".pdf"] * 6
+    assert [p.suffix for p in plots.iterdir()] == [".pdf"] * 7
 
 
 def test_run_plot_format_turns_plot_on(config, tmp_path):
     main(["run", "-c", str(config), "-o", str(tmp_path / "a" / "cell.h5"),
           "--plot-format", "png"])
     plots = tmp_path / "a" / "plots" / "cell"
-    assert [p.suffix for p in plots.iterdir()] == [".png"] * 6
+    assert [p.suffix for p in plots.iterdir()] == [".png"] * 7
 
 
 @pytest.mark.parametrize("in_config, option, made", [
@@ -74,7 +74,7 @@ def test_batch_plots(config, tmp_path):
     plots = folder / "plots"
     assert sorted(p.name for p in plots.iterdir() if p.is_dir()) == [
         "cell_0001", "cell_0002"]
-    assert len(list(plots.glob("*.pdf"))) == 6
+    assert len(list(plots.glob("*.pdf"))) == 7
 
 
 def test_batch_with_a_failed_cell_still_plots_the_others(
