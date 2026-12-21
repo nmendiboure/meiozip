@@ -2,7 +2,9 @@
 
 import pytest
 
-from meiozip.cli import main
+from meiozip.cli import main, pick_cells
+from meiozip.files import cell_path
+from meiozip.simulate import simulate
 
 CONFIG = """
 run:
@@ -58,9 +60,45 @@ def test_run_mesh(config, tmp_path, monkeypatch, in_config, option, made):
 
 def test_batch(config, tmp_path):
     folder = tmp_path / "out"
-    main(["batch", "-c", str(config), "-n", "2", "-w", "1", "-o", str(folder)])
+    main(["batch", "-c", str(config), "-n", "2", "-w", "1", "-p", "0",
+          "-o", str(folder)])
     assert sorted(p.name for p in folder.iterdir()) == [
         "cell_0001.h5", "cell_0002.h5"]
+
+
+def test_batch_plots(config, tmp_path):
+    # 3 cells by default, but there are only 2; -A adds those of all cells
+    folder = tmp_path / "out"
+    main(["batch", "-c", str(config), "-n", "2", "-w", "1", "-A",
+          "-o", str(folder)])
+    plots = folder / "plots"
+    assert sorted(p.name for p in plots.iterdir() if p.is_dir()) == [
+        "cell_0001", "cell_0002"]
+    assert len(list(plots.glob("*.pdf"))) == 6
+
+
+def test_batch_with_a_failed_cell_still_plots_the_others(
+        config, tmp_path, monkeypatch):
+    def fail_on_2(config, seed, path, verbose):
+        if seed == 2:
+            raise RuntimeError("no room")
+        simulate(config, seed, path, verbose)
+    monkeypatch.setattr("meiozip.simulate.simulate", fail_on_2)
+    with pytest.raises(SystemExit, match="Failed cells"):
+        main(["batch", "-c", str(config), "-n", "2", "-w", "1",
+              "-o", str(tmp_path / "out")])
+    assert [p.name for p in (tmp_path / "out" / "plots").iterdir()] == [
+        "cell_0001"]
+
+
+def test_pick_cells(tmp_path):
+    for seed in range(1, 11):
+        cell_path(tmp_path, seed).touch()
+    picked = pick_cells(tmp_path, 10, 5)
+    assert len(set(picked)) == 5
+    assert picked == pick_cells(tmp_path, 10, 5)     # same batch, same cells
+    assert len(pick_cells(tmp_path, 10, 20)) == 10   # no more than exist
+    assert pick_cells(tmp_path, 10, 0) == []
 
 
 def test_wrong_config_gives_a_short_message(config, tmp_path):

@@ -7,6 +7,7 @@ declares its options.
 
 import argparse
 import os
+import random
 import sys
 from pathlib import Path
 
@@ -66,7 +67,20 @@ def add_run(commands):
     cmd.set_defaults(function=run)
 
 
+def pick_cells(folder, n_cells, n):
+    """n of the cells 1 to n_cells, at random; all of them if n is larger.
+
+    The same batch always gives the same cells: running it again does not
+    pile up figures. Cells that failed have no file and are left out.
+    """
+    paths = [cell_path(folder, seed) for seed in range(1, n_cells + 1)]
+    paths = [path for path in paths if path.exists()]
+    return sorted(random.Random(0).sample(paths, min(n, len(paths))))
+
+
 def batch(args):
+    if args.plot < 0:
+        raise ValueError("--plot must be >= 0")
     config = read_config(args.config)
     folder = args.output or default_folder(args.config)
     try:
@@ -75,9 +89,15 @@ def batch(args):
         sys.exit("\nStopped. Run the same command again to continue.")
     except ValueError as error:
         sys.exit(str(error))
+    print(f"Saved in {folder}")
+    for path in pick_cells(folder, args.cells, args.plot):
+        written = plot_cell(path, args.plot_format)
+        print(f"Figures in {written[0].parent}", flush=True)
+    if args.aggregate and len(failed) < args.cells:
+        written = plot_folder(folder, fmt=args.plot_format)
+        print(f"Figures of all the cells in {written[0].parent}")
     if failed:
         sys.exit(f"Failed cells: {failed}")
-    print(f"Saved in {folder}")
 
 
 def add_batch(commands):
@@ -92,6 +112,13 @@ def add_batch(commands):
         help="cells at the same time, one per process. 1 = everything in "
         "this process (for a debugger). Default: %(default)s, all the "
         "logical cores")
+    cmd.add_argument("-p", "--plot", type=int, default=3, metavar="N",
+                     help="draw the figures of N cells taken at random, one "
+                     "folder each; 0 = none (default: %(default)s)")
+    cmd.add_argument("-A", "--aggregate", action="store_true",
+                     help="draw the figures of all the cells together, as "
+                     "`meiozip plot`")
+    add_plot_format(cmd, "pdf", "(default: %(default)s)")
     cmd.set_defaults(function=batch)
 
 

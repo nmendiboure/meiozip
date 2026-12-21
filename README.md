@@ -41,6 +41,14 @@ Options of `run`:
 | `-g`, `--gsd` (`--no-gsd`) | writes the GSD for OVITO, or not | `output.gsd` of the config (on by default) |
 | `-m`, `--mesh` (`--no-mesh`) | writes the nucleus sphere next to the cell (needs Blender), or not | `output.mesh` of the config (off by default) |
 
+Options of `batch`:
+
+| Option | What it does | Without it |
+|---|---|---|
+| `-p 5`, `--plot 5` | draws the figures of 5 cells taken at random, in `plots/cell_0001/` and so on; 0 for none, and never more than the cells there are | 3 cells |
+| `-A`, `--aggregate` | draws the figures of all the cells together, in `plots/`, like `meiozip plot` | not drawn |
+| `--plot-format png` | format of these figures (`pdf` or `png`) | PDF |
+
 A config file only has to contain the values you want to change, like
 `configs/test.yaml`. `configs/yeast.yaml` lists every parameter;
 [docs/model.md](docs/model.md) says what each one means

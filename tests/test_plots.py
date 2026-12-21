@@ -29,7 +29,8 @@ def folder(tmp_path_factory):
     config = tmp / "small.yaml"
     config.write_text(CONFIG)
     out = tmp / "cells"
-    main(["batch", "-c", str(config), "-n", "2", "-w", "1", "-o", str(out)])
+    main(["batch", "-c", str(config), "-n", "2", "-w", "1", "-p", "0",
+          "-o", str(out)])
     return out
 
 
