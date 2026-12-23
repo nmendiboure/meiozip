@@ -20,14 +20,19 @@ dependencies = [
     "matplotlib>=3.10",
 ]
 
-[project.optional-dependencies]
-test = ["pytest>=9.0"]
+# Installed by default by `uv sync`
+[dependency-groups]
+dev = ["pytest>=9.0"]
 
 [project.scripts]
 meiozip = "meiozip.cli:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]
+
+[tool.uv]
+# uv.lock covers the systems meiozip runs on
+environments = ["sys_platform == 'linux'", "sys_platform == 'darwin'"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

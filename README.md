@@ -13,10 +13,21 @@ and how it changes once the SC starts to form.
 
 ## Quick start
 
+You need Linux or macOS (Apple silicon) and
+[uv](https://docs.astral.sh/uv/getting-started/installation/). In the
+folder of the repository:
+
 ```bash
-mamba env create -f environment.yml
-mamba activate meiozip
+uv sync
+source .venv/bin/activate
 ```
+
+`uv sync` installs Python 3.14, meiozip, pytest and the exact versions of
+`uv.lock` in `.venv/`. Run it again after a `git pull`. Without activating
+`.venv`, put `uv run` in front of a command: `uv run meiozip ...`.
+
+Blender is not installed by uv. Only the nucleus sphere (`-m`) needs it,
+with `blender` in the `PATH`.
 
 | Command | What it does |
 |---|---|
@@ -92,6 +103,17 @@ as PNG with `--plot-format png`:
 The bands of `tension_profile` and `first_link` are 95 % confidence
 intervals, with one value per cell; the band of `pairing` holds the
 middle half of the cells (25 to 75 %).
+
+## Dependencies
+
+`pyproject.toml` gives the lowest versions meiozip accepts, `uv.lock` the
+exact ones that get installed. Commit both when they change.
+
+| Command | What it does |
+|---|---|
+| `uv add PACKAGE` | adds a dependency |
+| `uv add --dev PACKAGE` | adds a tool for development only, like pytest |
+| `uv lock --upgrade`, then `uv sync` | moves every package to its latest version |
 
 ## Code
 
